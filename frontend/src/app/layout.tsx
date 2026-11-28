@@ -3,6 +3,7 @@ import './globals.css';
 import { BrandingProvider } from '@/context/BrandingContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { MineProvider } from '@/context/MineContext';
+import { UatDevelopmentNoticeModal } from '@/components/layout/UatDevelopmentNoticeModal';
 import { branding } from '@/config/branding';
 
 export const metadata: Metadata = {
@@ -29,6 +30,7 @@ export default function RootLayout({
         <BrandingProvider>
           <AuthProvider>
             <MineProvider>
+              <UatDevelopmentNoticeModal />
               {children}
             </MineProvider>
           </AuthProvider>
