@@ -17,12 +17,12 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/branding/icon.png', sizes: '512x512', type: 'image/png' },
-      { url: '/icon.png', sizes: '192x192', type: 'image/png' },
+      { url: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
       { url: '/favicon.ico', sizes: 'any' },
     ],
-    shortcut: '/branding/icon.png',
-    apple: '/apple-icon.png',
+    shortcut: '/pwa-512x512.png',
+    apple: '/pwa-192x192.png',
   },
 };
 
