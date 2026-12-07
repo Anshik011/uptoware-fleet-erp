@@ -5701,6 +5701,7 @@ export async function getPurchaseOrders(
     status?: string;
     supplier?: string;
     vehicle?: string;
+    mineSite?: string;
     showTestRecords?: boolean;
   }
 ): Promise<{ orders: PurchaseOrder[]; metrics: ProcurementMetrics }> {
@@ -5713,6 +5714,9 @@ export async function getPurchaseOrders(
   }
   if (filters?.supplier && filters.supplier !== 'ALL') {
     poFilters.push(['supplier', '=', filters.supplier]);
+  }
+  if (filters?.mineSite && filters.mineSite !== 'ALL') {
+    poFilters.push(['custom_mine_site', '=', filters.mineSite]);
   }
   if (filters?.vehicle && filters.vehicle !== 'ALL') {
     poFilters.push(['custom_vehicle', '=', filters.vehicle]);

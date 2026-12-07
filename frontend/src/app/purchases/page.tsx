@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PurchaseOrder, ProcurementMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { ProcurementDashboard } from '@/components/procurement/ProcurementDashboard';
@@ -17,6 +18,7 @@ import { ShoppingCart, PlusCircle, RefreshCw, AlertCircle, CheckCircle2, Loader2
 function PurchasesContent() {
   const searchParams = useSearchParams();
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
   const canReceive = hasRole(['Workshop Supervisor', 'Fleet Manager', 'Administrator']);
 
@@ -102,6 +104,9 @@ function PurchasesContent() {
       if (searchQuery) params.set('q', searchQuery);
       if (selectedStatus !== 'ALL') params.set('status', selectedStatus);
       if (selectedSupplier !== 'ALL') params.set('supplier', selectedSupplier);
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
 
       const res = await fetch(`/api/procurement/orders?${params.toString()}`);
       const json = await res.json();
@@ -117,7 +122,7 @@ function PurchasesContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, selectedStatus, selectedSupplier]);
+  }, [searchQuery, selectedStatus, selectedSupplier, currentMine]);
 
   useEffect(() => {
     loadOrders();

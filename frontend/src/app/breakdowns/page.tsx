@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { VehicleBreakdown, BreakdownMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -17,6 +18,7 @@ import { Wrench, PlusCircle, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function BreakdownsPage() {
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Administrator']);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -82,6 +84,9 @@ export default function BreakdownsPage() {
         if (selectedSeverity !== 'ALL') params.set('severity', selectedSeverity);
         if (selectedType !== 'ALL') params.set('breakdown_type', selectedType);
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
 
         const res = await fetch(`/api/breakdowns?${params.toString()}`);
         const json = await res.json();
@@ -107,7 +112,7 @@ export default function BreakdownsPage() {
     return () => {
       ignore = true;
     };
-  }, [selectedStatus, selectedVehicle, selectedSeverity, selectedType, searchQuery, refreshIndex]);
+  }, [selectedStatus, selectedVehicle, selectedSeverity, selectedType, searchQuery, refreshIndex, currentMine]);
 
   const fetchBreakdownData = useCallback(() => {
     setIsLoading(true);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPurchaseOrders, createPurchaseOrder } from '@/lib/frappe';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 import { CreatePurchaseOrderInput } from '@/types/fleet';
 
 export async function GET(request: NextRequest) {
@@ -25,13 +26,25 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || undefined;
     const supplier = searchParams.get('supplier') || undefined;
     const vehicle = searchParams.get('vehicle') || undefined;
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
     const showTestRecords = searchParams.get('include_test') === 'true';
+
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
 
     const { orders, metrics } = await getPurchaseOrders(auth.sid, {
       search,
       status,
       supplier,
       vehicle,
+      mineSite: mineFilter.filterType === 'single' ? mineFilter.targetMine : undefined,
       showTestRecords,
     });
 

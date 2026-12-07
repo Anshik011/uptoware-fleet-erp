@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { FuelLog, FuelMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -32,6 +33,7 @@ import {
 function FuelPageContent() {
   const searchParams = useSearchParams();
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole([
     'Fleet Manager',
     'Workshop Supervisor',
@@ -113,6 +115,9 @@ function FuelPageContent() {
       if (selectedVehicle !== 'ALL') params.set('vehicle', selectedVehicle);
       if (selectedSource !== 'ALL') params.set('source', selectedSource);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
 
       const res = await fetch(`/api/fuel?${params.toString()}`);
       const json = await res.json();
@@ -130,7 +135,7 @@ function FuelPageContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedStatus, selectedVehicle, selectedSource, searchQuery]);
+  }, [selectedStatus, selectedVehicle, selectedSource, searchQuery, currentMine]);
 
   useEffect(() => {
     loadData();

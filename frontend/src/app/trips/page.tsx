@@ -12,6 +12,7 @@ import { CreateTripModal } from '@/components/trips/CreateTripModal';
 import { TripWorkflowModal } from '@/components/trips/TripWorkflowModal';
 import { MiningTrip } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import {
   Compass,
   CheckCircle2,
@@ -28,6 +29,7 @@ import { ReconcileSummaryTab } from '@/components/trips/ReconcileSummaryTab';
 function TripsTableSection() {
   const searchParams = useSearchParams();
   const { user, hasRole } = useAuth();
+  const { currentMine } = useMine();
   const isSiteSupOnly = user?.role === 'Site Supervisor User';
   const isReconcileOnly = user?.role === 'Reconcile Incharge User';
   const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Administrator', 'Site Supervisor User', 'Reconcile Incharge User']);
@@ -58,8 +60,17 @@ function TripsTableSection() {
     searchParams.get('status') || 'ALL'
   );
   const [selectedMineSite, setSelectedMineSite] = useState<string>(
-    searchParams.get('mine_site') || 'ALL'
+    searchParams.get('mine_site') || currentMine || 'ALL'
   );
+
+  useEffect(() => {
+    const paramMine = searchParams.get('mine_site');
+    if (paramMine) {
+      setSelectedMineSite(paramMine);
+    } else if (currentMine && currentMine !== 'UNASSIGNED') {
+      setSelectedMineSite(currentMine);
+    }
+  }, [currentMine, searchParams]);
   const [sortBy, setSortBy] = useState<string>('dispatch_desc');
 
   // Modals & Drawer State

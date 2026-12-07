@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { VehicleBreakdown, BreakdownMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -19,6 +20,7 @@ import { Wrench, PlusCircle, RefreshCw, AlertCircle, AlertTriangle, ListChecks, 
 function MaintenancePageContent() {
   const searchParams = useSearchParams();
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Administrator']);
 
   const statusParam = searchParams.get('status') || 'ALL';
@@ -89,6 +91,9 @@ function MaintenancePageContent() {
       if (selectedSeverity !== 'ALL') params.set('severity', selectedSeverity);
       if (selectedType !== 'ALL') params.set('breakdown_type', selectedType);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
 
       const res = await fetch(`/api/breakdowns?${params.toString()}`);
       const json = await res.json();
@@ -106,7 +111,7 @@ function MaintenancePageContent() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedStatus, selectedVehicle, selectedSeverity, selectedType, searchQuery]);
+  }, [selectedStatus, selectedVehicle, selectedSeverity, selectedType, searchQuery, currentMine]);
 
   useEffect(() => {
     loadData();
