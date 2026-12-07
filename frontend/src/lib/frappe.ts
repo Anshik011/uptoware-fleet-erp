@@ -9186,6 +9186,72 @@ export async function getAdminUsers(sessionCookie: string): Promise<UserRosterIt
   return users;
 }
 
+const DEMO_DEFAULT_PASSWORD = 'password';
+
+export async function createAdminUser(
+  sessionCookie: string,
+  input: {
+    email: string;
+    fullName: string;
+    roles: string[];
+    mineSite?: string;
+  }
+): Promise<UserRosterItem> {
+  const email = input.email.trim().toLowerCase();
+  const fullName = input.fullName.trim();
+  const roleSet = new Set<string>(
+    (input.roles || []).map((r) => r.trim()).filter(Boolean)
+  );
+  roleSet.add('Desk User');
+
+  const payload = {
+    doctype: 'User',
+    email,
+    first_name: fullName,
+    full_name: fullName,
+    enabled: 1,
+    user_type: 'System User',
+    send_welcome_email: 0,
+    new_password: DEMO_DEFAULT_PASSWORD,
+    roles: Array.from(roleSet).map((role) => ({ role })),
+  };
+
+  const res = await frappeFetch<{ data: any }>('/api/resource/User', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    sessionCookie,
+  });
+
+  const created = res.data;
+
+  if (input.mineSite && input.mineSite !== 'ALL') {
+    await frappeFetch('/api/resource/User%20Permission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        doctype: 'User Permission',
+        user: created.name || email,
+        allow: 'Mine Site',
+        for_value: input.mineSite,
+        apply_to_all_doctypes: 1,
+      }),
+      sessionCookie,
+    });
+  }
+
+  return {
+    name: created.name || email,
+    fullName: created.full_name || fullName,
+    email: created.email || email,
+    enabled: 1,
+    roles: Array.from(roleSet),
+    userType: created.user_type || 'System User',
+    creation: created.creation || new Date().toISOString(),
+    lastLogin: null,
+  };
+}
+
 export async function getAdminPermissions(sessionCookie: string): Promise<RolePermissionItem[]> {
   const targetDocTypes = [
     'Vehicle',

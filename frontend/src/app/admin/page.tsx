@@ -27,7 +27,20 @@ import {
   Check,
   X,
   ShieldAlert,
+  UserPlus,
 } from 'lucide-react';
+
+const AVAILABLE_ASSIGNABLE_ROLES = [
+  'Fleet Manager',
+  'Dispatcher',
+  'Workshop Supervisor',
+  'Accountant',
+  'Store Manager',
+  'Stock Manager',
+  'Item Manager',
+  'HR User',
+  'System Manager',
+];
 
 const TABS = [
   { id: 'users', label: 'User & Role Roster', icon: Users, adminOnly: true },
@@ -87,6 +100,67 @@ function AdminContent() {
   const [userSearch, setUserSearch] = useState('');
   const [permSearch, setPermSearch] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState('ALL');
+
+  // Create Demo User Modal State
+  const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserFullName, setNewUserFullName] = useState('');
+  const [newUserRoles, setNewUserRoles] = useState<string[]>(['Fleet Manager']);
+  const [newUserMineSite, setNewUserMineSite] = useState<string>('ALL');
+  const [mineSiteOptions, setMineSiteOptions] = useState<Array<{ id: string; siteName: string }>>([]);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [createUserError, setCreateUserError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    fetch('/api/mine-sites')
+      .then((r) => r.json())
+      .then((json) => {
+        const list = json.mineSites || json.data || [];
+        if (Array.isArray(list)) {
+          setMineSiteOptions(list.map((s: any) => ({ id: s.name || s.id, siteName: s.siteName || s.name || s.id })));
+        }
+      })
+      .catch(() => {});
+  }, [isSuperAdmin]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateUserError(null);
+    if (!newUserEmail.trim() || !newUserFullName.trim() || newUserRoles.length === 0) {
+      setCreateUserError('Email, Full Name, and at least one role are required.');
+      return;
+    }
+    setCreatingUser(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: newUserEmail.trim(),
+          fullName: newUserFullName.trim(),
+          roles: newUserRoles,
+          mineSite: newUserMineSite !== 'ALL' ? newUserMineSite : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to create user.');
+      }
+      setIsCreateUserOpen(false);
+      setNewUserEmail('');
+      setNewUserFullName('');
+      setNewUserRoles(['Fleet Manager']);
+      setNewUserMineSite('ALL');
+      setSaveSuccess(data.message || `User '${data.user?.email}' created with password 'password'.`);
+      fetchData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to create user.';
+      setCreateUserError(msg);
+    } finally {
+      setCreatingUser(false);
+    }
+  };
 
   // Load data according to tab
   const fetchData = async () => {
@@ -254,15 +328,29 @@ function AdminContent() {
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search user, name, or role..."
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600"
-                />
+              <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search user, name, or role..."
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreateUserError(null);
+                    setIsCreateUserOpen(true);
+                  }}
+                  data-testid="btn-open-create-user"
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Create User</span>
+                </button>
               </div>
             </div>
 
@@ -902,6 +990,169 @@ function AdminContent() {
           </div>
         )}
       </div>
+
+      {/* Create Demo User Modal */}
+      {isCreateUserOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          data-testid="modal-create-admin-user"
+        >
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-900 text-white flex items-center justify-center">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Create Demo User Account</h3>
+                  <p className="text-xs text-slate-500">
+                    Assign operational roles and site access with locked default demo password
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreateUserOpen(false)}
+                aria-label="Close modal"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="p-6 space-y-4 overflow-y-auto flex-1">
+              {createUserError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{createUserError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  User ID / Email <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="e.g. operator@uptoware.com"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-xs text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Full Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newUserFullName}
+                  onChange={(e) => setNewUserFullName(e.target.value)}
+                  placeholder="e.g. Rajesh Kumar"
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-xs text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Default Demo Password (Locked)
+                </label>
+                <div className="relative">
+                  <Lock className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value="password"
+                    readOnly
+                    disabled
+                    aria-label="Default demo password"
+                    className="w-full pl-9 pr-3.5 py-2 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-600 bg-slate-100 cursor-not-allowed"
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Password is fixed to <span className="font-mono font-semibold">password</span> for demo accounts and cannot be changed.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Assigned Mine Site Scope
+                </label>
+                <select
+                  value={newUserMineSite}
+                  onChange={(e) => setNewUserMineSite(e.target.value)}
+                  className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-xs text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                >
+                  <option value="ALL">All Mines (Unrestricted / Admin)</option>
+                  {mineSiteOptions.map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.siteName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-2">
+                  Assigned Operational Roles <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {AVAILABLE_ASSIGNABLE_ROLES.map((r) => {
+                    const checked = newUserRoles.includes(r);
+                    return (
+                      <label
+                        key={r}
+                        className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-blue-50 border-blue-300 text-blue-950 font-semibold'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setNewUserRoles((prev) => Array.from(new Set([...prev, r])));
+                            } else {
+                              setNewUserRoles((prev) => prev.filter((item) => item !== r));
+                            }
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-blue-900"
+                        />
+                        <span>{r}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateUserOpen(false)}
+                  disabled={creatingUser}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  data-testid="btn-submit-create-user"
+                  className="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {creatingUser ? 'Creating User...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }
