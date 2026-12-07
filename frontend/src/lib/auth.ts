@@ -85,6 +85,15 @@ export function mapFrappeRolesToOperationalRole(roles: string[]): OperationalRol
   if (roles.includes('System Manager') || roles.includes('Administrator') || roles.includes('Fleet Head Office Admin')) {
     return 'Administrator';
   }
+  if (roles.includes('Maintenance Stores User')) {
+    return 'Maintenance Stores User';
+  }
+  if (roles.includes('Site Supervisor User')) {
+    return 'Site Supervisor User';
+  }
+  if (roles.includes('Reconcile Incharge User')) {
+    return 'Reconcile Incharge User';
+  }
   if (roles.includes('Fleet Manager')) {
     return 'Fleet Manager';
   }

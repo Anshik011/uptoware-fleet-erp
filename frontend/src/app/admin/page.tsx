@@ -31,6 +31,9 @@ import {
 } from 'lucide-react';
 
 const AVAILABLE_ASSIGNABLE_ROLES = [
+  'Maintenance Stores User',
+  'Site Supervisor User',
+  'Reconcile Incharge User',
   'Fleet Manager',
   'Dispatcher',
   'Workshop Supervisor',

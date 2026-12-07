@@ -9162,6 +9162,9 @@ export async function getAdminUsers(sessionCookie: string): Promise<UserRosterIt
       [
         'Administrator',
         'System Manager',
+        'Maintenance Stores User',
+        'Site Supervisor User',
+        'Reconcile Incharge User',
         'Fleet Manager',
         'Dispatcher',
         'Workshop Supervisor',
@@ -9202,6 +9205,18 @@ export async function createAdminUser(
   const roleSet = new Set<string>(
     (input.roles || []).map((r) => r.trim()).filter(Boolean)
   );
+  if (roleSet.has('Maintenance Stores User')) {
+    ['Workshop Supervisor', 'Stock Manager', 'Item Manager', 'HR User'].forEach((r) =>
+      roleSet.add(r)
+    );
+  }
+  if (roleSet.has('Site Supervisor User')) {
+    roleSet.add('Dispatcher');
+  }
+  if (roleSet.has('Reconcile Incharge User')) {
+    roleSet.add('Fleet Manager');
+    roleSet.add('Dispatcher');
+  }
   roleSet.add('Desk User');
 
   const payload = {
