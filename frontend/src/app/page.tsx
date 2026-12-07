@@ -414,55 +414,97 @@ export default function FleetDashboardPage() {
           </div>
         </section>
 
-        {/* Individual Mine Site Quick Entry & Report (Trial / Site-Wise View) */}
+        {/* Individual Mine Site Quick Entry & Report (Site-Wise View) */}
         {isAllMines && mineOptions.length > 0 && (
           <section aria-label="Mine Site Individual Entry and Report" className="mb-6 bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200">
               <div>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                   INDIVIDUAL MINE SITE ENTRY &amp; REPORT
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Direct site-wise trip entry and filtered operational reports for each mine site
+                  Select a site to view its Home Dashboard KPIs &amp; Daily/Monthly Reports, or open Site Entry / Full Reports
                 </p>
               </div>
-              <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                {mineOptions.length} Active Sites
-              </span>
+              <div className="flex items-center gap-2">
+                {currentMine !== 'ALL' && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentMine('ALL')}
+                    className="text-[11px] font-semibold text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                  >
+                    Show All Sites Combined
+                  </button>
+                )}
+                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                  {mineOptions.length} Active Sites
+                </span>
+              </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {mineOptions.map((site) => (
-                <div
-                  key={site.value}
-                  className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-900 flex items-center justify-center shrink-0">
-                      <MapPin className="w-4 h-4" />
+              {mineOptions.map((site) => {
+                const isSelectedSite = currentMine === site.value;
+                return (
+                  <div
+                    key={site.value}
+                    className={`p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                      isSelectedSite
+                        ? 'border-blue-600 bg-blue-50/50 ring-1 ring-blue-600/20'
+                        : 'border-slate-200 bg-slate-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                          isSelectedSite
+                            ? 'bg-blue-900 text-white'
+                            : 'bg-blue-100 text-blue-900'
+                        }`}
+                      >
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 truncate">{site.label}</span>
+                          {isSelectedSite && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-900 text-white uppercase">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono truncate">{site.value}</div>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">{site.label}</div>
-                      <div className="text-[11px] text-slate-500 font-mono truncate">{site.value}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCurrentMine(site.value)}
+                        className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          isSelectedSite
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
+                        }`}
+                      >
+                        {isSelectedSite ? 'Viewing KPIs' : 'View Dashboard'}
+                      </button>
+                      <Link
+                        href={`/trips?action=site_sup&mine_site=${encodeURIComponent(site.value)}`}
+                        onClick={() => setCurrentMine(site.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-blue-900 text-white text-[11px] font-semibold hover:bg-blue-800 transition-colors"
+                      >
+                        Site Entry
+                      </Link>
+                      <Link
+                        href={`/all-reports?mine_site=${encodeURIComponent(site.value)}`}
+                        onClick={() => setCurrentMine(site.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-800 text-[11px] font-semibold hover:bg-slate-100 transition-colors"
+                      >
+                        Site Report
+                      </Link>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Link
-                      href={`/trips?action=site_sup&mine_site=${encodeURIComponent(site.value)}`}
-                      onClick={() => setCurrentMine(site.value)}
-                      className="px-2.5 py-1.5 rounded-md bg-blue-900 text-white text-[11px] font-semibold hover:bg-blue-800 transition-colors"
-                    >
-                      Site Entry
-                    </Link>
-                    <Link
-                      href={`/trips?view=report&mine_site=${encodeURIComponent(site.value)}`}
-                      onClick={() => setCurrentMine(site.value)}
-                      className="px-2.5 py-1.5 rounded-md bg-white border border-slate-300 text-slate-800 text-[11px] font-semibold hover:bg-slate-100 transition-colors"
-                    >
-                      Site Report
-                    </Link>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
