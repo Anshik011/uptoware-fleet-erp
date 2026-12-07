@@ -3,18 +3,26 @@ import './globals.css';
 import { BrandingProvider } from '@/context/BrandingContext';
 import { AuthProvider } from '@/context/AuthContext';
 import { MineProvider } from '@/context/MineContext';
+import { InstallAppBanner } from '@/components/layout/InstallAppBanner';
 import { branding } from '@/config/branding';
 
 export const metadata: Metadata = {
   title: `${branding.name} | Enterprise Operations Portal`,
   description: `${branding.company} - Commercial fleet operations, statutory compliance and dispatch management.`,
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Uptoware Fleet ERP',
+    statusBarStyle: 'black-translucent',
+  },
   icons: {
     icon: [
+      { url: '/branding/icon.png', sizes: '512x512', type: 'image/png' },
+      { url: '/icon.png', sizes: '192x192', type: 'image/png' },
       { url: '/favicon.ico', sizes: 'any' },
-      { url: '/branding/favicon.png', type: 'image/png' },
     ],
-    shortcut: '/favicon.ico',
-    apple: '/branding/icon.png',
+    shortcut: '/branding/icon.png',
+    apple: '/apple-icon.png',
   },
 };
 
@@ -29,6 +37,7 @@ export default function RootLayout({
         <BrandingProvider>
           <AuthProvider>
             <MineProvider>
+              <InstallAppBanner />
               {children}
             </MineProvider>
           </AuthProvider>

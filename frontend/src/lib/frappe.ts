@@ -9978,10 +9978,13 @@ export async function updateShiftAllocation(
 
 export async function getEmployees(
   sessionCookie: string,
-  options: { status?: string; limit?: number } = {}
+  options: { status?: string; limit?: number; mineSite?: string } = {}
 ): Promise<EmployeeProfile[]> {
   const filters: any[] = [];
   if (options.status) filters.push(['status', '=', options.status]);
+  if (options.mineSite && options.mineSite !== 'ALL') {
+    filters.push(['custom_mine_site', '=', options.mineSite]);
+  }
 
   const queryParams = new URLSearchParams({
     doctype: 'Employee',

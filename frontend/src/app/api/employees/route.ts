@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateAndResolveMineFilter, assertMineAccess, MineAuthorizationError } from '@/lib/mineAuth';
 import { getEmployees, createEmployee } from '@/lib/frappe';
 
 export async function GET(request: NextRequest) {
@@ -22,8 +23,28 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || undefined;
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 100;
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
 
-    const employees = await getEmployees(`sid=${auth.sid}`, { status, limit });
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
+
+    let employees = await getEmployees(`sid=${auth.sid}`, {
+      status,
+      limit,
+      mineSite: mineFilter.filterType === 'single' ? mineFilter.targetMine : undefined,
+    });
+
+    if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      const allowed = new Set(mineFilter.targetMines);
+      employees = employees.filter((e) => e.mineSite && allowed.has(e.mineSite));
+    }
 
     return NextResponse.json({
       success: true,
@@ -100,6 +121,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let resolvedMineSite = typeof mineSite === 'string' && mineSite.trim() ? mineSite.trim() : undefined;
+    if (!auth.user.isAllMines) {
+      if (resolvedMineSite) {
+        try {
+          assertMineAccess(auth.user, resolvedMineSite);
+        } catch (err: any) {
+          if (err instanceof MineAuthorizationError) {
+            return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+          }
+          throw err;
+        }
+      } else if (auth.user.allowedMines && auth.user.allowedMines.length > 0) {
+        resolvedMineSite = auth.user.allowedMines[0];
+      } else {
+        return NextResponse.json(
+          { success: false, error: 'Access Denied: Operational user has no assigned mine site.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const created = await createEmployee(`sid=${auth.sid}`, {
       firstName,
       lastName,
@@ -110,7 +152,7 @@ export async function POST(request: NextRequest) {
       designation,
       branch,
       status: status || 'Active',
-      customMineSite: mineSite,
+      customMineSite: resolvedMineSite,
       assignedVehicle,
       dailySalary: dailySalary ? Number(dailySalary) : 0,
       ifscCode,

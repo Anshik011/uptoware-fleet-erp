@@ -228,7 +228,11 @@ function EmployeesContent() {
     try {
       setIsLoading(true);
       setError(null);
-      const res = await fetch('/api/employees?limit=200');
+      const params = new URLSearchParams({ limit: '200' });
+      if (mineFilter && mineFilter !== 'ALL' && mineFilter !== 'UNASSIGNED') {
+        params.set('mine_site', mineFilter);
+      }
+      const res = await fetch(`/api/employees?${params.toString()}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Failed to load employee records.');
@@ -240,12 +244,16 @@ function EmployeesContent() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [mineFilter]);
 
   // Load Vehicles for driver matrix
   const loadVehicles = useCallback(async () => {
     try {
-      const res = await fetch('/api/vehicles?limit=200');
+      const params = new URLSearchParams({ limit: '200' });
+      if (mineFilter && mineFilter !== 'ALL' && mineFilter !== 'UNASSIGNED') {
+        params.set('mine_site', mineFilter);
+      }
+      const res = await fetch(`/api/vehicles?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
         setVehicles(json.data || []);
@@ -253,7 +261,7 @@ function EmployeesContent() {
     } catch (err) {
       console.error('Error loading vehicles:', err);
     }
-  }, []);
+  }, [mineFilter]);
 
   // Load Attendance for selected roster date
   const loadAttendanceForDate = useCallback(async (date: string, mine: string) => {
