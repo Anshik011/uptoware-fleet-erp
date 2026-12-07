@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { PurchaseOrder } from '@/types/fleet';
 import { Button } from '@/components/ui/Button';
+import { compressFileForUpload } from '@/lib/fileCompression';
 import {
   PackageCheck,
   X,
@@ -114,8 +115,9 @@ export function ReceiveGoodsModal({
     setMediaUploadError(null);
     setIsUploadingMedia(true);
     try {
+      const optimizedFile = await compressFileForUpload(file);
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', optimizedFile);
       const res = await fetch('/api/documents/upload', {
         method: 'POST',
         body: formData,

@@ -23,6 +23,7 @@ import { VehicleDrawer } from '@/components/vehicles/VehicleDrawer';
 import { AddSparePartModal } from '@/components/inventory/AddSparePartModal';
 import { SparePartDrawer } from '@/components/inventory/SparePartDrawer';
 import { formatVehicleDisplay } from '@/lib/displayFormatters';
+import { compressFileForUpload } from '@/lib/fileCompression';
 import { SignaturePadModal } from './SignaturePadModal';
 
 interface CreatePurchaseOrderModalProps {
@@ -146,8 +147,9 @@ export function CreatePurchaseOrderModal({
     setMediaUploadError(null);
     setIsUploadingMedia(true);
     try {
+      const optimizedFile = await compressFileForUpload(file);
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', optimizedFile);
       const res = await fetch('/api/documents/upload', {
         method: 'POST',
         body: formData,

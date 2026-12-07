@@ -6,10 +6,11 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/jpg',
+  'image/webp',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpeg', '.jpg', '.png']);
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpeg', '.jpg', '.png', '.webp']);
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB cap to conserve deployment storage & memory
 
 export async function POST(request: NextRequest) {
   try {
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: `File size exceeds the 10MB limit (size: ${(fileSize / (1024 * 1024)).toFixed(2)} MB).`,
+          error: `File size exceeds the 5MB limit (size: ${(fileSize / (1024 * 1024)).toFixed(2)} MB).`,
         },
         { status: 400 }
       );

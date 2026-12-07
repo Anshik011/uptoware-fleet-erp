@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { VehicleBreakdown, BreakdownWorkflowAction } from '@/types/fleet';
 import { formatVehicleDisplay } from '@/lib/displayFormatters';
+import { compressFileForUpload } from '@/lib/fileCompression';
 import {
   BREAKDOWN_15_STAGES,
   parseBreakdownStageState,
@@ -91,8 +92,9 @@ export function BreakdownWorkflowModal({
     setError(null);
     setIsUploadingPhoto(true);
     try {
+      const optimizedFile = await compressFileForUpload(file);
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', optimizedFile);
       const res = await fetch('/api/documents/upload', { method: 'POST', body: formData });
       const json = await res.json();
       if (!res.ok || !json.success || !json.data?.fileUrl) {

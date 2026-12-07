@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, UploadCloud, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { DriverDocumentCategory, VehicleDocumentCategory } from '@/types/fleet';
+import { compressFileForUpload } from '@/lib/fileCompression';
 
 interface DocumentUploadModalProps {
   isOpen: boolean;
@@ -98,9 +99,10 @@ export function DocumentUploadModal({
     try {
       setIsUploading(true);
 
-      // Step 1: Upload file to Frappe File storage
+      // Step 1: Compress image (if applicable) and upload file to Frappe File storage
+      const optimizedFile = await compressFileForUpload(selectedFile);
       const formData = new FormData();
-      formData.append('file', selectedFile);
+      formData.append('file', optimizedFile);
 
       const uploadRes = await fetch('/api/documents/upload', {
         method: 'POST',
