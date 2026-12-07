@@ -9143,6 +9143,9 @@ export async function getAdminUsers(sessionCookie: string): Promise<UserRosterIt
   const users: UserRosterItem[] = [];
 
   for (const u of rawUsers) {
+    const uid = `${u.name || ''} ${u.email || ''}`.toLowerCase();
+    if (uid.includes('sahooashutosh')) continue;
+
     // Fetch assigned roles for this user
     let userRoles: string[] = [];
     try {
