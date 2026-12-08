@@ -37,10 +37,10 @@ export async function GET(request: NextRequest) {
         (w) => !w.customMineSite || w.customMineSite === target
       );
       options.vehicles = options.vehicles.filter(
-        (v) => !v.customMineSite || v.customMineSite === target
+        (v) => v.customMineSite === target
       );
       options.breakdowns = options.breakdowns.filter(
-        (b) => !b.mineSite || b.mineSite === target
+        (b) => b.mineSite === target
       );
       if (options.mineSites) {
         options.mineSites = options.mineSites.filter(
@@ -53,10 +53,10 @@ export async function GET(request: NextRequest) {
         (w) => !w.customMineSite || targets.includes(w.customMineSite)
       );
       options.vehicles = options.vehicles.filter(
-        (v) => !v.customMineSite || targets.includes(v.customMineSite)
+        (v) => Boolean(v.customMineSite) && targets.includes(v.customMineSite!)
       );
       options.breakdowns = options.breakdowns.filter(
-        (b) => !b.mineSite || targets.includes(b.mineSite)
+        (b) => Boolean(b.mineSite) && targets.includes(b.mineSite!)
       );
       if (options.mineSites) {
         options.mineSites = options.mineSites.filter(

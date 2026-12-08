@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
-import { getDriverDocuments, createDriverDocument, callFrappeApi } from '@/lib/frappe';
+import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
+import { getDriverDocuments, createDriverDocument, callFrappeApi, getDrivers } from '@/lib/frappe';
 import { DriverDocumentCategory, DocumentVerificationStatus } from '@/types/fleet';
 
 const PERMITTED_CATEGORIES: DriverDocumentCategory[] = [
@@ -37,21 +38,49 @@ export async function GET(request: NextRequest) {
     const driver = searchParams.get('driver') || undefined;
     const category = searchParams.get('category') as DriverDocumentCategory | undefined;
     const verificationStatus = searchParams.get('verification_status') as DocumentVerificationStatus | undefined;
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
     const includeTest = searchParams.get('include_test') === 'true';
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 100;
 
-    const docs = await getDriverDocuments(`sid=${auth.sid}`, {
-      driver,
-      category,
-      verificationStatus,
-      includeTest,
-      limit,
-    });
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
+
+    const [docs, allDrivers] = await Promise.all([
+      getDriverDocuments(`sid=${auth.sid}`, {
+        driver,
+        category,
+        verificationStatus,
+        includeTest,
+        limit,
+      }),
+      mineFilter.filterType !== 'all' ? getDrivers(auth.sid, includeTest) : Promise.resolve([]),
+    ]);
+
+    let scopedDocs = docs;
+    if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+      const allowedIds = new Set(
+        allDrivers.filter((d) => d.customMineSite === mineFilter.targetMine).map((d) => d.id)
+      );
+      scopedDocs = scopedDocs.filter((doc: any) => allowedIds.has(doc.driver));
+    } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      const targetSet = new Set(mineFilter.targetMines);
+      const allowedIds = new Set(
+        allDrivers.filter((d) => d.customMineSite && targetSet.has(d.customMineSite)).map((d) => d.id)
+      );
+      scopedDocs = scopedDocs.filter((doc: any) => allowedIds.has(doc.driver));
+    }
 
     return NextResponse.json({
       success: true,
-      data: docs,
-      count: docs.length,
+      data: scopedDocs,
+      count: scopedDocs.length,
     });
   } catch (error: any) {
     console.error('Driver documents GET error:', error);

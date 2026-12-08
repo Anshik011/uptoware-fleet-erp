@@ -307,11 +307,34 @@ export function CreateTripModal({
     return mineSites.filter((s) => allowedMines.includes(s.id) || allowedMines.includes(s.siteName));
   }, [mineSites, isAllMines, allowedMines]);
 
+  const effectiveActiveMine =
+    mineSite || (currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : '');
+
+  const scopedVehicles = useMemo(() => {
+    if (!effectiveActiveMine) return vehicles;
+    return vehicles.filter((v) => v.customMineSite === effectiveActiveMine);
+  }, [vehicles, effectiveActiveMine]);
+
+  const scopedDrivers = useMemo(() => {
+    if (!effectiveActiveMine) return drivers;
+    return drivers.filter((d) => d.customMineSite === effectiveActiveMine);
+  }, [drivers, effectiveActiveMine]);
+
+  const scopedLeads = useMemo(() => {
+    if (!effectiveActiveMine) return leads;
+    return leads.filter((l) => l.mineSite === effectiveActiveMine);
+  }, [leads, effectiveActiveMine]);
+
   // Fetch trips entered by supervisor for reconciliation
   const fetchSupervisorTrips = useCallback(async () => {
     try {
       setLoadingSupervisorTrips(true);
-      const res = await fetch('/api/trips?status=ALL');
+      const params = new URLSearchParams({ status: 'ALL' });
+      const activeSite = currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : '';
+      if (activeSite) {
+        params.set('mine_site', activeSite);
+      }
+      const res = await fetch(`/api/trips?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
         setSupervisorTrips(json.data || []);
@@ -321,7 +344,7 @@ export function CreateTripModal({
     } finally {
       setLoadingSupervisorTrips(false);
     }
-  }, []);
+  }, [currentMine]);
 
   useEffect(() => {
     if (isOpen && tripEntryMode === 'reconcile') {
@@ -745,7 +768,7 @@ export function CreateTripModal({
                   required
                   value={vehicle}
                   onChange={handleVehicleChange}
-                  options={vehicles.map((v) => ({
+                  options={scopedVehicles.map((v) => ({
                     id: v.id,
                     label: v.licensePlate,
                   }))}
@@ -766,7 +789,7 @@ export function CreateTripModal({
                   required
                   value={driver}
                   onChange={(dId) => setDriver(dId)}
-                  options={drivers.map((d) => ({
+                  options={scopedDrivers.map((d) => ({
                     id: d.id,
                     label: d.fullName,
                   }))}
@@ -798,7 +821,7 @@ export function CreateTripModal({
                     className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-900 font-medium"
                   >
                     <option value="">-- Choose Lead / Route --</option>
-                    {leads.map((l) => {
+                    {scopedLeads.map((l) => {
                       const kmClean =
                         typeof l.leadKm === 'number' ||
                         (!isNaN(Number(l.leadKm)) && !String(l.leadKm).includes('-'))
@@ -1459,7 +1482,7 @@ export function CreateTripModal({
                         required
                         value={vehicle}
                         onChange={handleVehicleChange}
-                        options={vehicles.map((v) => ({
+                        options={scopedVehicles.map((v) => ({
                           id: v.id,
                           label: v.licensePlate,
                         }))}
@@ -1484,7 +1507,7 @@ export function CreateTripModal({
                         className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-900 font-medium"
                       >
                         <option value="">-- Choose Lead --</option>
-                        {leads.map((l) => {
+                        {scopedLeads.map((l) => {
                           const kmClean =
                             typeof l.leadKm === 'number' ||
                             (!isNaN(Number(l.leadKm)) && !String(l.leadKm).includes('-'))

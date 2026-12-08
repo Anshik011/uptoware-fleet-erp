@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { checkDispatchEligibility } from '@/lib/frappe';
+import { checkDispatchEligibility, getVehicles, getDrivers } from '@/lib/frappe';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateDocumentMineOwnership, MineAuthorizationError } from '@/lib/mineAuth';
 
 export async function GET(request: NextRequest) {
   try {
@@ -51,6 +52,21 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (!auth.user.isAllMines) {
+      const [vehicles, drivers] = await Promise.all([
+        getVehicles(auth.sid, true),
+        getDrivers(auth.sid, true),
+      ]);
+      const matchedVehicle = vehicles.find((v) => v.id === vehicle.trim() || v.licensePlate === vehicle.trim());
+      if (matchedVehicle) {
+        validateDocumentMineOwnership(auth.user, matchedVehicle.customMineSite);
+      }
+      const matchedDriver = drivers.find((d) => d.id === driver.trim());
+      if (matchedDriver) {
+        validateDocumentMineOwnership(auth.user, matchedDriver.customMineSite);
+      }
+    }
+
     const eligibility = await checkDispatchEligibility(
       auth.sid,
       vehicle.trim(),
@@ -68,6 +84,9 @@ export async function GET(request: NextRequest) {
       }
     );
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /dispatch/eligibility GET error:', error?.message || 'Error');
     const status = error.status || 500;
     return NextResponse.json(

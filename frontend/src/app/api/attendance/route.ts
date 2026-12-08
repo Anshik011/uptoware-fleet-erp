@@ -117,9 +117,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (body.mineSite) {
-      const mineScope = await resolveUserMineScope(request);
-      validateWriteMineSite(mineScope, body.mineSite);
+    const mineScope = await resolveUserMineScope(request);
+    let resolvedMineSite = typeof body.mineSite === 'string' ? body.mineSite.trim() : '';
+    if (!resolvedMineSite && !mineScope.isAllMines && mineScope.allowedMines.length === 1) {
+      resolvedMineSite = mineScope.allowedMines[0];
+    }
+    if (!mineScope.isAllMines || resolvedMineSite) {
+      resolvedMineSite = validateWriteMineSite(mineScope, resolvedMineSite);
     }
 
     const saved = await markEmployeeAttendance(auth.sid, {
@@ -128,7 +132,7 @@ export async function POST(request: NextRequest) {
       attendanceStatus: attendanceStatus,
       shift: body.shift || 'Day',
       vehicle: body.vehicle,
-      mineSite: body.mineSite,
+      mineSite: resolvedMineSite || undefined,
       dailySalaryRate: body.dailySalaryRate ? Number(body.dailySalaryRate) : undefined,
       remarks: body.remarks,
     });

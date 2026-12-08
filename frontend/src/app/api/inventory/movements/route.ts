@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
       throw err;
     }
 
-    const { movements, totalCount } = await getStockMovements(auth.sid, {
+    const { movements: rawMovements } = await getStockMovements(auth.sid, {
       search,
       entryType,
       vehicle,
@@ -50,10 +50,15 @@ export async function GET(request: NextRequest) {
       showTestRecords,
     });
 
+    const movements =
+      mineFilter.filterType === 'list' && mineFilter.targetMines
+        ? rawMovements.filter((m: any) => m.mineSite && mineFilter.targetMines!.includes(m.mineSite))
+        : rawMovements;
+
     return NextResponse.json({
       success: true,
       movements,
-      totalCount,
+      totalCount: movements.length,
     });
   } catch (error: any) {
     console.error('Error fetching stock movements:', error);

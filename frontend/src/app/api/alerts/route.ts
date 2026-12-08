@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFleetAlerts, updateFleetAlert, markAllFleetAlertsRead } from '@/lib/frappe';
+import { getFleetAlerts, updateFleetAlert, markAllFleetAlertsRead, getVehicles } from '@/lib/frappe';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 
 export async function GET(request: NextRequest) {
   try {
@@ -39,34 +40,72 @@ export async function GET(request: NextRequest) {
 
     const requestedIncludeTest = searchParams.get('include_test') === 'true';
     const includeTest = isAdmin ? requestedIncludeTest : false;
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
 
-    const { alerts, metrics, totalCount } = await getFleetAlerts(auth.sid, {
-      category,
-      severity,
-      status,
-      vehicle,
-      fromDate,
-      toDate,
-      query,
-      limit,
-      offset,
-      includeTest,
-      countOnly,
-    });
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
+
+    const [{ alerts, metrics, totalCount }, allVehicles] = await Promise.all([
+      getFleetAlerts(auth.sid, {
+        category,
+        severity,
+        status,
+        vehicle,
+        fromDate,
+        toDate,
+        query,
+        limit,
+        offset,
+        includeTest,
+        countOnly,
+      }),
+      mineFilter.filterType !== 'all' ? getVehicles(auth.sid, includeTest) : Promise.resolve([]),
+    ]);
+
+    let scopedAlerts = alerts;
+    if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+      const allowedVehicleIds = new Set(
+        allVehicles.filter((v) => v.customMineSite === mineFilter.targetMine).map((v) => v.id)
+      );
+      scopedAlerts = scopedAlerts.filter((a: any) =>
+        a.mineSite ? a.mineSite === mineFilter.targetMine : (a.vehicle ? allowedVehicleIds.has(a.vehicle) : false)
+      );
+    } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      const targetSet = new Set(mineFilter.targetMines);
+      const allowedVehicleIds = new Set(
+        allVehicles.filter((v) => v.customMineSite && targetSet.has(v.customMineSite)).map((v) => v.id)
+      );
+      scopedAlerts = scopedAlerts.filter((a: any) =>
+        a.mineSite ? targetSet.has(a.mineSite) : (a.vehicle ? allowedVehicleIds.has(a.vehicle) : false)
+      );
+    }
 
     if (countOnly) {
+      const unreadCount = scopedAlerts.filter((a: any) => !a.isRead).length;
       return NextResponse.json({
         success: true,
-        unreadCount: metrics.unreadAlerts,
-        totalCount,
+        unreadCount: mineFilter.filterType === 'all' ? metrics.unreadAlerts : unreadCount,
+        totalCount: mineFilter.filterType === 'all' ? totalCount : scopedAlerts.length,
       });
     }
 
     return NextResponse.json({
       success: true,
-      alerts,
-      metrics,
-      totalCount,
+      alerts: scopedAlerts,
+      metrics: mineFilter.filterType === 'all' ? metrics : {
+        ...metrics,
+        unreadAlerts: scopedAlerts.filter((a: any) => !a.isRead).length,
+        criticalAlerts: scopedAlerts.filter((a: any) => a.severity === 'Critical').length,
+        warningAlerts: scopedAlerts.filter((a: any) => a.severity === 'Warning').length,
+      },
+      totalCount: mineFilter.filterType === 'all' ? totalCount : scopedAlerts.length,
     });
   } catch (error: unknown) {
     const err = error as { message?: string; status?: number };

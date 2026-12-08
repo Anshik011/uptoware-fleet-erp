@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { MiningTrip, WeighbridgeMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -16,6 +17,7 @@ import { Scale, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function WeighbridgePage() {
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Administrator']);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -49,7 +51,11 @@ export default function WeighbridgePage() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const res = await fetch('/api/trips/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const res = await fetch(`/api/trips/options?${params.toString()}`);
         const json = await res.json();
         if (res.ok && json.success && json.data) {
           setMineSites(json.data.mineSites.map((s: { siteName: string }) => s.siteName));
@@ -60,7 +66,7 @@ export default function WeighbridgePage() {
       }
     }
     loadOptions();
-  }, []);
+  }, [currentMine]);
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 
@@ -70,7 +76,11 @@ export default function WeighbridgePage() {
     async function loadData() {
       try {
         const params = new URLSearchParams();
-        if (selectedMineSite !== 'ALL') params.set('mine_site', selectedMineSite);
+        const effectiveMine =
+          selectedMineSite !== 'ALL'
+            ? selectedMineSite
+            : (currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : 'ALL');
+        if (effectiveMine !== 'ALL') params.set('mine_site', effectiveMine);
         if (selectedMaterial !== 'ALL') params.set('material', selectedMaterial);
         if (searchQuery.trim()) params.set('q', searchQuery.trim());
         const isTestMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('include_test') === 'true';

@@ -19,9 +19,11 @@ import { TripDrawer } from '@/components/trips/TripDrawer';
 import { TripWorkflowModal } from '@/components/trips/TripWorkflowModal';
 import { MiningTrip, Vehicle, Driver, MineSite, DispatchMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 
 export default function DispatchOperationsPage() {
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Administrator']);
 
   const [metrics, setMetrics] = useState<DispatchMetrics | null>(null);
@@ -47,11 +49,15 @@ export default function DispatchOperationsPage() {
   const [workflowTrip, setWorkflowTrip] = useState<MiningTrip | null>(null);
   const [workflowAction, setWorkflowAction] = useState<string>('');
 
-  // Fetch options once
+  // Fetch options
   useEffect(() => {
     async function fetchOptions() {
       try {
-        const res = await fetch('/api/trips/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const res = await fetch(`/api/trips/options?${params.toString()}`);
         const json = await res.json();
         if (json.success && json.data) {
           setVehicles(json.data.vehicles || []);
@@ -64,7 +70,7 @@ export default function DispatchOperationsPage() {
       }
     }
     fetchOptions();
-  }, []);
+  }, [currentMine]);
 
   // Fetch queue & metrics
   const fetchDispatchData = useCallback(async () => {
@@ -74,7 +80,8 @@ export default function DispatchOperationsPage() {
       const params = new URLSearchParams();
       if (activeStatusTab) params.set('status', activeStatusTab);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      if (selectedMineSite) params.set('mine_site', selectedMineSite);
+      const effectiveMine = selectedMineSite || (currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : '');
+      if (effectiveMine) params.set('mine_site', effectiveMine);
 
       const res = await fetch(`/api/dispatch?${params.toString()}`);
       const data = await res.json();
@@ -90,7 +97,7 @@ export default function DispatchOperationsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeStatusTab, searchQuery, selectedMineSite]);
+  }, [activeStatusTab, searchQuery, selectedMineSite, currentMine]);
 
   useEffect(() => {
     fetchDispatchData();

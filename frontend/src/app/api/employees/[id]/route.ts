@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateDocumentMineOwnership, validateWriteMineSite, MineAuthorizationError } from '@/lib/mineAuth';
 import { deleteEmployee, updateEmployee, getEmployeeDetails, updateDriver } from '@/lib/frappe';
 
 export async function GET(
@@ -25,9 +26,13 @@ export async function GET(
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
     const data = await getEmployeeDetails(`sid=${auth.sid}`, decodedId);
+    validateDocumentMineOwnership(auth.user, data?.mineSite || data?.customMineSite);
 
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch employee.' },
       { status: error.status || 500 }
@@ -57,7 +62,12 @@ export async function PUT(
 
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
+    const existing = await getEmployeeDetails(`sid=${auth.sid}`, decodedId);
+    validateDocumentMineOwnership(auth.user, existing?.mineSite || existing?.customMineSite);
     const body = await request.json();
+    if (body.mineSite !== undefined || body.customMineSite !== undefined) {
+      validateWriteMineSite(auth.user, body.mineSite || body.customMineSite);
+    }
 
     const payload: any = {};
     if (body.firstName !== undefined) payload.first_name = body.firstName;
@@ -121,6 +131,9 @@ export async function PUT(
       message: `Employee ${decodedId} updated successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /employees/[id] PUT error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update employee.' },
@@ -151,6 +164,8 @@ export async function DELETE(
 
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
+    const existing = await getEmployeeDetails(`sid=${auth.sid}`, decodedId);
+    validateDocumentMineOwnership(auth.user, existing?.mineSite || existing?.customMineSite);
 
     await deleteEmployee(`sid=${auth.sid}`, decodedId);
 
@@ -159,6 +174,9 @@ export async function DELETE(
       message: `Employee ${decodedId} deleted successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /employees/[id] DELETE error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete employee.' },

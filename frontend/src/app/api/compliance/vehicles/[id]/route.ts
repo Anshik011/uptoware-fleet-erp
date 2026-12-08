@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getVehicleCompliance, updateVehicleCompliance } from '@/lib/frappe';
+import { getVehicleCompliance, updateVehicleCompliance, getVehicles } from '@/lib/frappe';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { validateDocumentMineOwnership, MineAuthorizationError } from '@/lib/mineAuth';
 import { UpdateComplianceInput } from '@/types/fleet';
 
 export async function GET(
@@ -24,7 +25,10 @@ export async function GET(
     }
 
     const { id } = await params;
-    const { vehicles } = await getVehicleCompliance(auth.sid, { showTestRecords: true });
+    const [{ vehicles }, allVehicles] = await Promise.all([
+      getVehicleCompliance(auth.sid, { showTestRecords: true }),
+      getVehicles(auth.sid, true),
+    ]);
     const vehicle = vehicles.find((v) => v.vehicle === id || v.licensePlate === id);
 
     if (!vehicle) {
@@ -34,11 +38,17 @@ export async function GET(
       );
     }
 
+    const matchedVehicle = allVehicles.find((v) => v.id === vehicle.vehicle);
+    validateDocumentMineOwnership(auth.user, matchedVehicle?.customMineSite);
+
     return NextResponse.json({
       success: true,
       vehicle,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Error fetching vehicle compliance:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error while fetching compliance' },
@@ -68,6 +78,11 @@ export async function PUT(
     }
 
     const { id } = await params;
+    if (!auth.user.isAllMines) {
+      const allVehicles = await getVehicles(auth.sid, true);
+      const matchedVehicle = allVehicles.find((v) => v.id === id || v.licensePlate === id);
+      validateDocumentMineOwnership(auth.user, matchedVehicle?.customMineSite);
+    }
     const body: Partial<UpdateComplianceInput> = await request.json();
 
     if (!body.documentType || !['Fitness', 'PUC', 'Road Tax', 'Permit'].includes(body.documentType)) {
@@ -96,6 +111,9 @@ export async function PUT(
       message: `${body.documentType} certificate updated successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Error updating compliance document:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error while updating compliance document' },

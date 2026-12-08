@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/Badge';
 import { formatVehicleDisplay } from '@/lib/displayFormatters';
 import { toLocalDateString } from '@/lib/datetime';
 import { OfficialHsdAverageSheet, ShiftTripAuditItem } from './OfficialHsdAverageSheet';
+import { useMine } from '@/context/MineContext';
 
 interface LeadOption {
   name: string;
@@ -52,6 +53,7 @@ interface ShiftTripItem {
 }
 
 export function HsdAverageMenu() {
+  const { currentMine } = useMine();
   const [calculationMode, setCalculationMode] = useState<'TRIP_WISE' | 'KM_WISE'>('TRIP_WISE');
 
   // Filters & Selected State
@@ -89,10 +91,18 @@ export function HsdAverageMenu() {
   const loadFleetSummaries = useCallback(async () => {
     try {
       setLoadingFleet(true);
+      const mineParam =
+        currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+          ? `&mine_site=${encodeURIComponent(currentMine)}`
+          : '';
+      const vMineParam =
+        currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+          ? `&mine_site=${encodeURIComponent(currentMine)}`
+          : '';
       const [vRes, tripsRes, fuelRes] = await Promise.all([
-        fetch('/api/vehicles?limit=100'),
-        fetch('/api/trips?limit=1000&status=ALL&mine_site=ALL'),
-        fetch('/api/fuel?status=ALL&mine_site=ALL&include_test=true'),
+        fetch(`/api/vehicles?limit=100${vMineParam}`),
+        fetch(`/api/trips?limit=1000&status=ALL${mineParam}`),
+        fetch(`/api/fuel?status=ALL&include_test=true${mineParam}`),
       ]);
       const [vJson, tripsJson, fuelJson] = await Promise.all([vRes.json(), tripsRes.json(), fuelRes.json()]);
 
@@ -159,12 +169,16 @@ export function HsdAverageMenu() {
     } finally {
       setLoadingFleet(false);
     }
-  }, []);
+  }, [currentMine]);
 
   useEffect(() => {
     async function fetchOptions() {
       try {
-        const vRes = await fetch('/api/vehicles?limit=100');
+        const mineQuery =
+          currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+            ? `&mine_site=${encodeURIComponent(currentMine)}`
+            : '';
+        const vRes = await fetch(`/api/vehicles?limit=100${mineQuery}`);
         const vJson = await vRes.json();
         if (vRes.ok && vJson.success && vJson.data) {
           const list = vJson.data.map((v: any) => ({
@@ -185,7 +199,11 @@ export function HsdAverageMenu() {
           }
         }
 
-        const lRes = await fetch('/api/leads?limit=100');
+        const lRes = await fetch(`/api/leads?limit=100${
+          currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+            ? `&mine_site=${encodeURIComponent(currentMine)}`
+            : ''
+        }`);
         const lJson = await lRes.json();
         if (lRes.ok && lJson.success && lJson.data?.leads) {
           const leads = lJson.data.leads.map((l: any) => {
@@ -206,7 +224,7 @@ export function HsdAverageMenu() {
       }
     }
     fetchOptions();
-  }, [loadFleetSummaries]);
+  }, [loadFleetSummaries, currentMine]);
 
   // Auto-fetch actual trips & fuel for this vehicle
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
@@ -216,9 +234,13 @@ export function HsdAverageMenu() {
     if (!veh) return;
     try {
       setIsLoading(true);
+      const mineParam =
+        currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+          ? `&mine_site=${encodeURIComponent(currentMine)}`
+          : '';
       const [tripsRes, fuelRes] = await Promise.all([
-        fetch(`/api/trips?vehicle=${encodeURIComponent(veh)}&limit=100&status=ALL&mine_site=ALL`),
-        fetch(`/api/fuel?vehicle=${encodeURIComponent(veh)}&status=ALL&mine_site=ALL`),
+        fetch(`/api/trips?vehicle=${encodeURIComponent(veh)}&limit=100&status=ALL${mineParam}`),
+        fetch(`/api/fuel?vehicle=${encodeURIComponent(veh)}&status=ALL${mineParam}`),
       ]);
       const [tripsJson, fuelJson] = await Promise.all([tripsRes.json(), fuelRes.json()]);
 

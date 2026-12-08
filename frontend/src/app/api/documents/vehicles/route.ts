@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
-import { getVehicleDocuments, createVehicleDocument, callFrappeApi } from '@/lib/frappe';
+import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
+import { getVehicleDocuments, createVehicleDocument, callFrappeApi, getVehicles } from '@/lib/frappe';
 import { VehicleDocumentCategory, DocumentVerificationStatus } from '@/types/fleet';
 
 const PERMITTED_CATEGORIES: VehicleDocumentCategory[] = [
@@ -35,21 +36,49 @@ export async function GET(request: NextRequest) {
     const vehicle = searchParams.get('vehicle') || undefined;
     const category = searchParams.get('category') as VehicleDocumentCategory | undefined;
     const verificationStatus = searchParams.get('verification_status') as DocumentVerificationStatus | undefined;
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
     const includeTest = searchParams.get('include_test') === 'true';
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!, 10) : 100;
 
-    const docs = await getVehicleDocuments(`sid=${auth.sid}`, {
-      vehicle,
-      category,
-      verificationStatus,
-      includeTest,
-      limit,
-    });
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
+
+    const [docs, allVehicles] = await Promise.all([
+      getVehicleDocuments(`sid=${auth.sid}`, {
+        vehicle,
+        category,
+        verificationStatus,
+        includeTest,
+        limit,
+      }),
+      mineFilter.filterType !== 'all' ? getVehicles(auth.sid, includeTest) : Promise.resolve([]),
+    ]);
+
+    let scopedDocs = docs;
+    if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+      const allowedIds = new Set(
+        allVehicles.filter((v) => v.customMineSite === mineFilter.targetMine).map((v) => v.id)
+      );
+      scopedDocs = scopedDocs.filter((doc: any) => allowedIds.has(doc.vehicle));
+    } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      const targetSet = new Set(mineFilter.targetMines);
+      const allowedIds = new Set(
+        allVehicles.filter((v) => v.customMineSite && targetSet.has(v.customMineSite)).map((v) => v.id)
+      );
+      scopedDocs = scopedDocs.filter((doc: any) => allowedIds.has(doc.vehicle));
+    }
 
     return NextResponse.json({
       success: true,
-      data: docs,
-      count: docs.length,
+      data: scopedDocs,
+      count: scopedDocs.length,
     });
   } catch (error: any) {
     console.error('Vehicle documents GET error:', error);

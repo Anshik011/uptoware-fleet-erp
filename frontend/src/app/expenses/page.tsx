@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { OperationalExpense, ExpenseMetrics, ExpenseWorkflowAction } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -16,6 +17,7 @@ import { IndianRupee, PlusCircle, RefreshCw, AlertCircle } from 'lucide-react';
 
 export default function ExpensesPage() {
   const { hasRole } = useAuth();
+  const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -49,7 +51,11 @@ export default function ExpensesPage() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const res = await fetch('/api/expenses/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const res = await fetch(`/api/expenses/options?${params.toString()}`);
         const json = await res.json();
         if (res.ok && json.success) {
           if (json.categories) setCategories(json.categories);
@@ -60,7 +66,7 @@ export default function ExpensesPage() {
       }
     }
     loadOptions();
-  }, []);
+  }, [currentMine]);
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 
@@ -70,6 +76,9 @@ export default function ExpensesPage() {
     async function loadData() {
       try {
         const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
         if (selectedStatus === 'Pending') {
           // In frappe filter, we can let the API handle or filter on client
         } else if (selectedStatus !== 'ALL') {

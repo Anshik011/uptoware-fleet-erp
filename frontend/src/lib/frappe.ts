@@ -473,7 +473,7 @@ export async function getDrivers(
       'is_test_record',
     ]);
 
-    const [res, shiftRes] = await Promise.all([
+    const [res, shiftRes, empRes] = await Promise.all([
       frappeFetch<{ data: any[] }>(
         `/api/resource/Driver?fields=${encodeURIComponent(fields)}${filterQuery}&order_by=creation%20desc&limit_page_length=200`,
         { sessionCookie }
@@ -484,7 +484,18 @@ export async function getDrivers(
         )}&fields=${encodeURIComponent(shiftFields)}&limit_page_length=500`,
         { sessionCookie }
       ).catch(() => ({ data: [] })),
+      frappeFetch<{ data: any[] }>(
+        `/api/resource/Employee?fields=${encodeURIComponent(JSON.stringify(['name', 'custom_mine_site']))}&limit_page_length=500`,
+        { sessionCookie }
+      ).catch(() => ({ data: [] })),
     ]);
+
+    const empMineSiteMap = new Map<string, string>();
+    for (const emp of empRes.data || []) {
+      if (emp.name && emp.custom_mine_site) {
+        empMineSiteMap.set(emp.name, emp.custom_mine_site);
+      }
+    }
 
     const now = new Date();
     const activeAllocations = shiftRes.data || [];
@@ -500,6 +511,7 @@ export async function getDrivers(
       const licenseDoc = calculateStatutoryDoc('Driving License', d.expiry_date);
       // Resolved dynamically from active shift allocation, fallback to null (standby)
       const dynamicVehicle = driverVehicleMap.get(d.name) || null;
+      const resolvedMineSite = d.custom_mine_site || (d.employee ? empMineSiteMap.get(d.employee) : undefined);
 
       return {
         id: d.name,
@@ -518,8 +530,8 @@ export async function getDrivers(
         isTestRecord: Boolean(d.is_test_record),
         licenseStatus: licenseDoc.status,
         daysToLicenseExpiry: licenseDoc.daysRemaining,
-        customMineSite: d.custom_mine_site || undefined,
-        mineSite: d.custom_mine_site || undefined,
+        customMineSite: resolvedMineSite || undefined,
+        mineSite: resolvedMineSite || undefined,
         employee: d.employee || null,
         employeeId: d.employee || null,
       };
@@ -2547,7 +2559,7 @@ export async function getTripFormOptions(
     getMineSites(sessionCookie, false),
     getMiningTripMaterialOptions(sessionCookie),
     getFleetLeads(sessionCookie, mineSite),
-    getEmployees(sessionCookie, { status: 'Active' }).catch(() => []),
+    getEmployees(sessionCookie, { status: 'Active', mineSite }).catch(() => []),
   ]);
 
   const activeVehicles = vehicles.filter((v) => v.status === 'Active');
@@ -4722,10 +4734,20 @@ export async function getExpenseOptions(sessionCookie: string): Promise<{
 
   return {
     categories,
-    vehicles: vehicles.map((v) => ({ id: v.id, licensePlate: v.licensePlate })),
+    vehicles: vehicles.map((v) => ({
+      id: v.id,
+      licensePlate: v.licensePlate,
+      customMineSite: v.customMineSite || null,
+      mineSite: v.customMineSite || null,
+    })),
     mineSites: sites.map((s) => ({ id: s.id, siteName: s.siteName })),
     trips,
-    drivers: drivers.map((d) => ({ id: d.id, fullName: d.fullName })),
+    drivers: drivers.map((d) => ({
+      id: d.id,
+      fullName: d.fullName,
+      customMineSite: d.customMineSite || null,
+      mineSite: d.customMineSite || null,
+    })),
     suppliers,
     paymentMethods,
   };
@@ -6997,12 +7019,12 @@ export async function updateVehicleCompliance(
 }
 
 export async function getInsuranceOptions(sessionCookie: string): Promise<{
-  vehicles: Array<{ id: string; licensePlate: string; make: string; model: string }>;
+  vehicles: Array<{ id: string; licensePlate: string; make: string; model: string; customMineSite?: string | null; mineSite?: string | null }>;
   insuranceCompanies: string[];
   policyTypes: string[];
 }> {
   const vRes = await frappeFetch<{ data: any[] }>(
-    `/api/resource/Vehicle?fields=["name","license_plate","make","model"]&limit_page_length=200&order_by=license_plate%20asc`,
+    `/api/resource/Vehicle?fields=["name","license_plate","make","model","custom_mine_site"]&limit_page_length=200&order_by=license_plate%20asc`,
     { sessionCookie }
   );
 
@@ -7011,6 +7033,8 @@ export async function getInsuranceOptions(sessionCookie: string): Promise<{
     licensePlate: v.license_plate || v.name,
     make: v.make || 'Tata',
     model: v.model || 'Commercial Vehicle',
+    customMineSite: v.custom_mine_site || null,
+    mineSite: v.custom_mine_site || null,
   }));
 
   const insuranceCompanies = [
