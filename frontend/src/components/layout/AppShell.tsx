@@ -57,9 +57,9 @@ export function AppShell({
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
   return (
-    <div className="min-h-screen h-full flex antialiased bg-slate-50 text-slate-900 overflow-hidden">
+    <div className="h-screen flex antialiased bg-slate-50 text-slate-900 overflow-hidden">
       {/* Desktop / Laptop Sidebar */}
-      <Suspense fallback={<aside className="w-72 flex-shrink-0 bg-slate-900 border-r border-slate-800 hidden lg:flex flex-col min-h-screen text-slate-300" />}>
+      <Suspense fallback={<aside className="w-72 flex-shrink-0 bg-slate-900 border-r border-slate-800 hidden lg:flex flex-col h-screen text-slate-300" />}>
         <Sidebar />
       </Suspense>
 

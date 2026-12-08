@@ -151,7 +151,7 @@ export function Sidebar({ className = '' }: SidebarProps) {
 
   return (
     <aside
-      className={`w-72 flex-shrink-0 bg-slate-900 border-r border-slate-800 hidden lg:flex flex-col min-h-screen text-slate-300 ${className}`}
+      className={`w-72 flex-shrink-0 bg-slate-900 border-r border-slate-800 hidden lg:flex flex-col h-screen overflow-hidden text-slate-300 ${className}`}
     >
       {/* Brand & Organization Area with Official Uptoware Logo */}
       <div className="p-5 border-b border-slate-800">
