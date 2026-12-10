@@ -28,6 +28,8 @@ import {
   X,
   ShieldAlert,
   UserPlus,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
 
 const AVAILABLE_ASSIGNABLE_ROLES = [
@@ -114,6 +116,15 @@ function AdminContent() {
   const [creatingUser, setCreatingUser] = useState(false);
   const [createUserError, setCreateUserError] = useState<string | null>(null);
 
+  // Edit / Delete User State
+  const [editingUser, setEditingUser] = useState<UserRosterItem | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editRoles, setEditRoles] = useState<string[]>([]);
+  const [editMineSite, setEditMineSite] = useState('ALL');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [deletingEmail, setDeletingEmail] = useState<string | null>(null);
+
   useEffect(() => {
     if (!isSuperAdmin) return;
     fetch('/api/mine-sites')
@@ -162,6 +173,71 @@ function AdminContent() {
       setCreateUserError(msg);
     } finally {
       setCreatingUser(false);
+    }
+  };
+
+  const openEditUser = (u: UserRosterItem) => {
+    setEditingUser(u);
+    setEditFullName(u.fullName || '');
+    const assignable = u.roles.filter((r) => AVAILABLE_ASSIGNABLE_ROLES.includes(r));
+    setEditRoles(assignable.length > 0 ? assignable : u.roles);
+    setEditMineSite('ALL');
+    setEditError(null);
+  };
+
+  const handleEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEditError(null);
+    if (!editFullName.trim() || editRoles.length === 0) {
+      setEditError('Full Name and at least one role are required.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: editingUser.email,
+          fullName: editFullName.trim(),
+          roles: editRoles,
+          mineSite: editMineSite,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to update user.');
+      }
+      setEditingUser(null);
+      setSaveSuccess(data.message || `User '${editingUser.email}' updated.`);
+      fetchData();
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update user.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteUser = async (u: UserRosterItem) => {
+    if (!window.confirm(`Delete user '${u.email}'? If they have linked records, the account will be disabled.`)) {
+      return;
+    }
+    setDeletingEmail(u.email);
+    try {
+      const res = await fetch(`/api/admin/users?email=${encodeURIComponent(u.email)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to delete user.');
+      }
+      setSaveSuccess(data.message || `User '${u.email}' removed.`);
+      fetchData();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to delete user.');
+    } finally {
+      setDeletingEmail(null);
     }
   };
 
@@ -367,6 +443,7 @@ function AdminContent() {
                     <th className="py-3 px-4">Assigned Roles</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4 text-right">Created</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -412,6 +489,29 @@ function AdminContent() {
                       </td>
                       <td className="py-3 px-4 text-right text-slate-500 font-mono text-[11px]">
                         {u.creation?.substring(0, 10)}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditUser(u)}
+                            title="Edit Assigned Roles"
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-blue-900 hover:border-blue-300 hover:bg-blue-50 transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          {u.email !== 'Administrator' && u.email !== user?.email && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUser(u)}
+                              disabled={deletingEmail === u.email}
+                              title="Delete User"
+                              className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-rose-700 hover:border-rose-300 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1150,6 +1250,125 @@ function AdminContent() {
                   className="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {creatingUser ? 'Creating User...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* EDIT USER ROLES MODAL */}
+      {editingUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="p-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-blue-900 text-white flex items-center justify-center">
+                  <Pencil className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Edit User Roles & Access</h3>
+                  <p className="text-xs text-slate-500">{editingUser.email}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                aria-label="Close modal"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditUser} className="p-6 space-y-4 overflow-y-auto flex-1">
+              {editError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Assigned Roles *
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {AVAILABLE_ASSIGNABLE_ROLES.map((r) => {
+                    const checked = editRoles.includes(r);
+                    return (
+                      <label
+                        key={r}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          checked
+                            ? 'bg-blue-50 border-blue-300 text-blue-900'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setEditRoles((prev) => [...prev, r]);
+                            } else {
+                              setEditRoles((prev) => prev.filter((item) => item !== r));
+                            }
+                          }}
+                          className="rounded border-slate-300 text-blue-900"
+                        />
+                        <span>{r}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  Assigned Mine Site
+                </label>
+                <select
+                  value={editMineSite}
+                  onChange={(e) => setEditMineSite(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-900"
+                >
+                  <option value="ALL">All Mines (Unrestricted / Keep Existing)</option>
+                  {mineSiteOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.siteName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingEdit ? 'Saving...' : 'Save Changes'}</span>
                 </button>
               </div>
             </form>
