@@ -28,6 +28,7 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
   const [drivers, setDrivers] = useState<Array<{ id: string; fullName: string; customMineSite?: string; mineSite?: string }>>([]);
   const [mineSites, setMineSites] = useState<Array<{ id: string; siteName: string }>>([]);
   const [fuelSources, setFuelSources] = useState<string[]>(['Site Bowser', 'External Pump']);
+  const [bowserVehicles, setBowserVehicles] = useState<Array<{ id: string; licensePlate: string; customMineSite?: string }>>([]);
   const [paymentMethods, setPaymentMethods] = useState<string[]>(['Company Card', 'Bank Transfer', 'UPI', 'Cash']);
 
   // Form State
@@ -85,6 +86,7 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
         if (json.data.drivers) setDrivers(json.data.drivers);
         if (json.data.mineSites) setMineSites(json.data.mineSites);
         if (json.data.fuelSources?.length) setFuelSources(json.data.fuelSources);
+        if (json.data.bowserVehicles) setBowserVehicles(json.data.bowserVehicles);
         if (json.data.paymentMethods?.length) setPaymentMethods(json.data.paymentMethods);
 
         if (selectCreated) {
@@ -205,7 +207,7 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
         body: JSON.stringify({
           vehicle: selectedVehicle,
           fuelDate,
-          fuelSource,
+          fuelSource: String(fuelSource).startsWith('BOWSER:') ? 'Site Bowser' : fuelSource,
           odometerReading: odo,
           quantityLitres: qty,
           ratePerLitre: rate,
@@ -333,7 +335,13 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
                 </label>
                 <select
                   value={fuelSource}
-                  onChange={(e) => setFuelSource(e.target.value as FuelSource)}
+                  onChange={(e) => {
+                  const val = e.target.value;
+                  setFuelSource(val as FuelSource);
+                  if (val.startsWith('BOWSER:')) {
+                    setFuelStation(val.replace('BOWSER:', ''));
+                  }
+                }}
                   data-testid="select-fuel-source"
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 shadow-xs"
                   required
@@ -341,6 +349,11 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
                   {fuelSources.map((s) => (
                     <option key={s} value={s}>
                       {s}
+                    </option>
+                  ))}
+                  {bowserVehicles.map((bv) => (
+                    <option key={`bowser-${bv.id}`} value={`BOWSER:${bv.licensePlate}`}>
+                      Bowser — {bv.licensePlate}
                     </option>
                   ))}
                 </select>

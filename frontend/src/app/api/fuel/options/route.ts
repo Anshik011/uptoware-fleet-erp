@@ -31,10 +31,12 @@ export async function GET(request: NextRequest) {
     if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
       options.mineSites = options.mineSites.filter((s) => s.id === mineFilter.targetMine || s.siteName === mineFilter.targetMine);
       options.vehicles = options.vehicles.filter((v) => v.customMineSite === mineFilter.targetMine);
+      options.bowserVehicles = (options.bowserVehicles || []).filter((v) => v.customMineSite === mineFilter.targetMine);
       options.drivers = options.drivers.filter((d) => d.customMineSite === mineFilter.targetMine);
     } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
       options.mineSites = options.mineSites.filter((s) => mineFilter.targetMines!.includes(s.id) || mineFilter.targetMines!.includes(s.siteName));
       options.vehicles = options.vehicles.filter((v) => v.customMineSite && mineFilter.targetMines!.includes(v.customMineSite));
+      options.bowserVehicles = (options.bowserVehicles || []).filter((v) => v.customMineSite && mineFilter.targetMines!.includes(v.customMineSite));
       options.drivers = options.drivers.filter((d) => d.customMineSite && mineFilter.targetMines!.includes(d.customMineSite));
     }
 

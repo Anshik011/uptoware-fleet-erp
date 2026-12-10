@@ -3592,6 +3592,7 @@ export async function applyFuelTransition(
 
 export async function getFuelOptions(sessionCookie: string): Promise<{
   vehicles: Array<{ id: string; licensePlate: string; lastOdometer: number; status: string; customMineSite?: string }>;
+  bowserVehicles: Array<{ id: string; licensePlate: string; customMineSite?: string }>;
   drivers: Array<{ id: string; fullName: string; status: string; customMineSite?: string }>;
   mineSites: Array<{ id: string; siteName: string }>;
   fuelSources: string[];
@@ -3658,8 +3659,21 @@ export async function getFuelOptions(sessionCookie: string): Promise<{
     console.warn('Could not fetch Fuel Log metadata options:', e);
   }
 
+  const bowserVehicles = vehicles
+    .filter((v) => {
+      if (v.status !== 'Active') return false;
+      const haystack = `${v.vehicleType || ''} ${v.make || ''} ${v.model || ''}`.toLowerCase();
+      return haystack.includes('bowser') || haystack.includes('tanker');
+    })
+    .map((v) => ({
+      id: v.id,
+      licensePlate: v.licensePlate,
+      customMineSite: v.customMineSite,
+    }));
+
   return {
     vehicles: activeVehicles,
+    bowserVehicles,
     drivers: activeDrivers,
     mineSites: operationalSites,
     fuelSources,
