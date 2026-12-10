@@ -358,8 +358,8 @@ export const navigationSections: NavSection[] = [
 export function getFilteredNavigationSections(userRole?: string): ClientNavSection[] {
   if (!userRole || userRole === 'Guest') return [];
 
-  // User 1: Maintenance & Stores Incharge
-  if (userRole === 'Maintenance Stores User') {
+  // User 1: Maintenance & Stores Incharge / Workshop Supervisor
+  if (userRole === 'Maintenance Stores User' || userRole === 'Workshop Supervisor') {
     return clientNavigationSections
       .filter((s) =>
         [
@@ -429,7 +429,7 @@ export function isRouteAllowedForRole(
     );
   }
 
-  if (userRole === 'Maintenance Stores User') {
+  if (userRole === 'Maintenance Stores User' || userRole === 'Workshop Supervisor') {
     const allowedPrefixes = [
       '/spare-parts',
       '/purchases',
