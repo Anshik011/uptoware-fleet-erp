@@ -31,8 +31,8 @@ interface FuelPurchaseSaleLedgerProps {
   logs: FuelLog[];
   vehicles: Array<{ id: string; licensePlate: string }>;
   fuelSources: string[];
-  activeSubTab?: 'purchase' | 'sale' | 'ledger';
-  onSubTabChange?: (tab: 'purchase' | 'sale' | 'ledger') => void;
+  activeSubTab?: 'purchase' | 'sale' | 'ledger' | 'vehicle';
+  onSubTabChange?: (tab: 'purchase' | 'sale' | 'ledger' | 'vehicle') => void;
   onOpenAddPurchase: () => void;
   onOpenAddSale: () => void;
   onApproveLog: (log: FuelLog) => void;
@@ -63,10 +63,12 @@ export function FuelPurchaseSaleLedger({
   onSelectLog,
   canManage,
 }: FuelPurchaseSaleLedgerProps) {
-  const [tab, setTab] = useState<'purchase' | 'sale' | 'ledger'>(activeSubTab);
+  const [tab, setTab] = useState<'purchase' | 'sale' | 'ledger'>(
+    activeSubTab === 'vehicle' ? 'ledger' : activeSubTab
+  );
 
   React.useEffect(() => {
-    if (activeSubTab) setTab(activeSubTab);
+    if (activeSubTab) setTab(activeSubTab === 'vehicle' ? 'ledger' : activeSubTab);
   }, [activeSubTab]);
 
   const handleTabSwitch = (newTab: 'purchase' | 'sale' | 'ledger') => {

@@ -11,6 +11,7 @@ import {
 } from '@/config/navigation';
 import { useBranding } from '@/context/BrandingContext';
 import { useAuth } from '@/context/AuthContext';
+import { useMine } from '@/context/MineContext';
 import {
   ChevronDown,
   ChevronRight,
@@ -30,6 +31,7 @@ export function Sidebar({ className = '' }: SidebarProps) {
   const searchParams = useSearchParams();
   const { branding } = useBranding();
   const { user, isLoading, hasRole } = useAuth();
+  const { currentMine } = useMine();
   const scrollRef = useRef<HTMLDivElement>(null);
   const isRestoringRef = useRef(true);
 
@@ -40,8 +42,12 @@ export function Sidebar({ className = '' }: SidebarProps) {
 
   const filteredSections = React.useMemo(() => {
     if (isLoading || !user || !user.role) return [];
-    return getFilteredNavigationSections(user.role);
-  }, [user, isLoading]);
+    const sections = getFilteredNavigationSections(user.role);
+    if (user.isAllMines && currentMine === 'ALL') {
+      return sections.filter((s) => s.id === 'employee-data' || s.id === 'vehicle-data');
+    }
+    return sections;
+  }, [user, isLoading, currentMine]);
 
   // Conventional single-open accordion: All groups CLOSED by default on fresh load / reload.
   // Only the user's explicit click expands a group; clicking another closes the previous.

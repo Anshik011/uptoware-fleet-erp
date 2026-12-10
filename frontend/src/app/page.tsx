@@ -296,6 +296,13 @@ export default function FleetDashboardPage() {
       ];
     }
 
+    if (isAllMines && currentMine === 'ALL') {
+      return [
+        { num: 1, title: 'EMPLOYEE DATA', href: '/employees', icon: Users },
+        { num: 2, title: 'VEHICLE DATA', href: '/vehicles', icon: Truck },
+      ];
+    }
+
     // User 1: Maintenance & Stores Incharge
     if (user.role === 'Maintenance Stores User') {
       return [
@@ -488,9 +495,16 @@ export default function FleetDashboardPage() {
                         {isSelectedSite ? 'Viewing KPIs' : 'View Dashboard'}
                       </button>
                       <Link
-                        href={`/trips?action=site_sup&mine_site=${encodeURIComponent(site.value)}`}
+                        href={`/site-workspace?mine_site=${encodeURIComponent(site.value)}`}
                         onClick={() => setCurrentMine(site.value)}
                         className="px-2.5 py-1.5 rounded-md bg-blue-900 text-white text-[11px] font-semibold hover:bg-blue-800 transition-colors"
+                      >
+                        Open Site Menu
+                      </Link>
+                      <Link
+                        href={`/trips?action=site_sup&mine_site=${encodeURIComponent(site.value)}`}
+                        onClick={() => setCurrentMine(site.value)}
+                        className="px-2.5 py-1.5 rounded-md bg-slate-800 text-white text-[11px] font-semibold hover:bg-slate-700 transition-colors"
                       >
                         Site Entry
                       </Link>
