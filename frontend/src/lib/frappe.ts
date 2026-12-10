@@ -8950,8 +8950,8 @@ export async function executeApprovalAction(
     (doc.owner && user.email && doc.owner === user.email.split('@')[0]);
 
   if (isOwner && (action === 'Approve' || action === 'Submit')) {
-    // If user is super-admin executing system management, check if allowed, else enforce strictly
-    if (user.role !== 'Administrator' || doc.owner === 'Administrator') {
+    // Allow Administrator to self-approve; enforce anti-self-approval for all other roles
+    if (user.role !== 'Administrator') {
       const err: any = new Error(
         'Anti-Self-Approval Violation: You cannot approve or submit your own record. Another authorized manager must approve it.'
       );
