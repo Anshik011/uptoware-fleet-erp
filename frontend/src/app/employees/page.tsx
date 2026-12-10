@@ -43,8 +43,9 @@ import {
 import { DriverDrawer } from '@/components/drivers/DriverDrawer';
 import { DriverCmpfSalaryFormat } from '@/components/employees/DriverCmpfSalaryFormat';
 import { OtherStaffSalaryFormat } from '@/components/employees/OtherStaffSalaryFormat';
+import { VehicleWiseAttendanceSheet } from '@/components/employees/VehicleWiseAttendanceSheet';
 
-type ActiveTab = 'directory' | 'roster' | 'summary' | 'attendance_home';
+type ActiveTab = 'directory' | 'roster' | 'summary' | 'attendance_home' | 'vehicle_wise';
 
 function EmployeesContent() {
   const { user, hasRole } = useAuth();
@@ -739,6 +740,21 @@ function EmployeesContent() {
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>Attendance Summary</span>
+            </button>
+          )}
+
+          {!isRosterOnlyUser && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('vehicle_wise')}
+              className={`flex items-center gap-2 px-5 py-3.5 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
+                activeTab === 'vehicle_wise'
+                  ? 'border-blue-900 text-blue-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Truck className="w-4 h-4" />
+              <span>Vehicle Wise Attendance</span>
             </button>
           )}
         </div>
@@ -1590,6 +1606,16 @@ function EmployeesContent() {
               </div>
             )}
           </>
+        )}
+
+        {activeTab === 'vehicle_wise' && (
+          <VehicleWiseAttendanceSheet
+            month={summaryMonth}
+            year={summaryYear}
+            onMonthChange={setSummaryMonth}
+            onYearChange={setSummaryYear}
+            mineFilter={mineFilter}
+          />
         )}
 
         {/* ======================================================== */}
