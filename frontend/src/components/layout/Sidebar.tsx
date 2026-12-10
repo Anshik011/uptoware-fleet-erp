@@ -43,11 +43,11 @@ export function Sidebar({ className = '' }: SidebarProps) {
   const filteredSections = React.useMemo(() => {
     if (isLoading || !user || !user.role) return [];
     const sections = getFilteredNavigationSections(user.role);
-    if (user.isAllMines && currentMine === 'ALL') {
+    if (user.isAllMines && pathname === '/') {
       return sections.filter((s) => s.id === 'employee-data' || s.id === 'vehicle-data');
     }
     return sections;
-  }, [user, isLoading, currentMine]);
+  }, [user, isLoading, pathname]);
 
   // Conventional single-open accordion: All groups CLOSED by default on fresh load / reload.
   // Only the user's explicit click expands a group; clicking another closes the previous.

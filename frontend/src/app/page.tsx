@@ -296,7 +296,7 @@ export default function FleetDashboardPage() {
       ];
     }
 
-    if (isAllMines && currentMine === 'ALL') {
+    if (isAllMines) {
       return [
         { num: 1, title: 'EMPLOYEE DATA', href: '/employees', icon: Users },
         { num: 2, title: 'VEHICLE DATA', href: '/vehicles', icon: Truck },
