@@ -303,8 +303,8 @@ export default function FleetDashboardPage() {
       ];
     }
 
-    // User 1: Maintenance & Stores Incharge
-    if (user.role === 'Maintenance Stores User') {
+    // User 1: Maintenance & Stores Incharge / Workshop Supervisor
+    if (user.role === 'Maintenance Stores User' || user.role === 'Workshop Supervisor') {
       return [
         { num: 5, title: 'SPARE PARTS REPORT', href: '/spare-parts', icon: Package },
         { num: 6, title: 'STOCK REPORT', href: '/stock-movements', icon: Warehouse },
