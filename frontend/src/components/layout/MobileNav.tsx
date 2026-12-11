@@ -38,8 +38,12 @@ export function MobileNav({ isOpen, onClose }: MobileNavProps) {
 
   const filteredSections = React.useMemo(() => {
     if (isLoading || !user || !user.role) return [];
-    return getFilteredNavigationSections(user.role);
-  }, [user, isLoading]);
+    const sections = getFilteredNavigationSections(user.role);
+    if (user.isAllMines && pathname === '/') {
+      return sections.filter((s) => s.id === 'employee-data' || s.id === 'vehicle-data');
+    }
+    return sections;
+  }, [user, isLoading, pathname]);
 
   // Collapsed by default: all groups closed until user taps to expand
   const [openSectionId, setOpenSectionId] = useState<string | null>(null);
