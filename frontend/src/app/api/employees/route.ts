@@ -142,6 +142,40 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (!body.confirmDuplicate) {
+      const existingList = await getEmployees(`sid=${auth.sid}`, {
+        mineSite: resolvedMineSite,
+        limit: 500,
+      }).catch(() => []);
+
+      const targetFullName = `${firstName.trim()} ${typeof lastName === 'string' ? lastName.trim() : ''}`
+        .trim()
+        .toLowerCase();
+      const targetPhone = typeof cellNumber === 'string' ? cellNumber.trim() : '';
+      const targetAadhaar = typeof aadhaarNo === 'string' ? aadhaarNo.trim() : '';
+
+      const duplicate = existingList.find((e) => {
+        const existingName = (e.employeeName || `${e.firstName || ''} ${e.lastName || ''}`)
+          .trim()
+          .toLowerCase();
+        if (existingName && existingName === targetFullName) return true;
+        if (targetPhone && targetPhone !== '0' && e.cellNumber === targetPhone) return true;
+        if (targetAadhaar && e.aadhaarNo === targetAadhaar) return true;
+        return false;
+      });
+
+      if (duplicate) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'DUPLICATE_EMPLOYEE',
+            error: `Duplicate Warning: Employee '${duplicate.employeeName}' (${duplicate.id}) already exists at this site.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const created = await createEmployee(`sid=${auth.sid}`, {
       firstName,
       lastName,

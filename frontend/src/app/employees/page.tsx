@@ -464,6 +464,31 @@ function EmployeesContent() {
 
     try {
       setIsSubmitting(true);
+
+      let confirmDuplicate = false;
+      if (!editingEmployeeId) {
+        const candidateName = `${firstName.trim()} ${lastName.trim()}`.trim().toLowerCase();
+        const candidatePhone = cellNumber.trim();
+        const dup = employees.find((e) => {
+          const existingName = (e.employeeName || `${e.firstName || ''} ${e.lastName || ''}`)
+            .trim()
+            .toLowerCase();
+          if (existingName && existingName === candidateName) return true;
+          if (candidatePhone && candidatePhone !== '0' && e.cellNumber === candidatePhone) return true;
+          return false;
+        });
+        if (dup) {
+          const proceed = window.confirm(
+            `Duplicate Warning: An employee named "${dup.employeeName}" (${dup.id}) already exists.\n\nDo you still want to create a duplicate entry?`
+          );
+          if (!proceed) {
+            setIsSubmitting(false);
+            return;
+          }
+          confirmDuplicate = true;
+        }
+      }
+
       const finalDesig = isCustomDesignation ? customDesignation.trim() : designation.trim();
       if (finalDesig) {
         fetch('/api/designations', {
@@ -478,6 +503,7 @@ function EmployeesContent() {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          confirmDuplicate,
           firstName: firstName.trim(),
           lastName: lastName.trim() || undefined,
           cellNumber: cellNumber.trim() || undefined,
