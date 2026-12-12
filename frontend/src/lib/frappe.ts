@@ -10750,6 +10750,23 @@ export async function getEmployeeDetails(sessionCookie: string, id: string): Pro
 }
 
 export async function deleteEmployee(sessionCookie: string, id: string): Promise<boolean> {
+  // Clean up or unlink any auto-created Driver profile before deleting Employee
+  try {
+    const driverFilter = JSON.stringify([['employee', '=', id]]);
+    const res = await frappeFetch<{ data: Array<{ name: string }> }>(
+      `/api/resource/Driver?filters=${encodeURIComponent(driverFilter)}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=50`,
+      { sessionCookie }
+    );
+    for (const drv of res.data || []) {
+      try {
+        await deleteFrappeDoc('Driver', drv.name, sessionCookie);
+      } catch {
+        await updateFrappeDoc('Driver', drv.name, { employee: null }, sessionCookie).catch(() => {});
+      }
+    }
+  } catch {
+    // Ignore lookup failure and attempt Employee deletion directly
+  }
   return deleteFrappeDoc('Employee', id, sessionCookie);
 }
 
