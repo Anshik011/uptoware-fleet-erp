@@ -185,7 +185,7 @@ export async function PATCH(request: NextRequest) {
           `/api/resource/User%20Permission?filters=${encodeURIComponent(
             JSON.stringify([
               ['user', '=', email],
-              ['allow', '=', 'Fleet Mine Site'],
+              ['allow', '=', 'Mine Site'],
             ])
           )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=50`,
           { sessionCookie: `sid=${auth.sid}` }
@@ -202,7 +202,7 @@ export async function PATCH(request: NextRequest) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               user: email,
-              allow: 'Fleet Mine Site',
+              allow: 'Mine Site',
               for_value: mineSite,
               apply_to_all_doctypes: 1,
             }),
