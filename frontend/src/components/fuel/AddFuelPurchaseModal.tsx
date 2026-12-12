@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/Button';
 import { ShoppingCart, X, AlertTriangle, Loader2, Fuel, Building2, Calendar, FileText, CheckCircle2 } from 'lucide-react';
 import { toLocalDateString } from '@/lib/datetime';
+import { useMine } from '@/context/MineContext';
 
 interface AddFuelPurchaseModalProps {
   isOpen: boolean;
@@ -26,14 +27,15 @@ export function AddFuelPurchaseModal({
   isOpen,
   onClose,
   onSuccess,
-  vehicles,
   mineSites = [],
 }: AddFuelPurchaseModalProps) {
+  const { currentMine, allowedMines, isAllMines } = useMine();
   const [fuelDate, setFuelDate] = useState(() => toLocalDateString());
   const [supplyName, setSupplyName] = useState(DEFAULT_SUPPLIERS[0]);
   const [availableSuppliers, setAvailableSuppliers] = useState<string[]>(DEFAULT_SUPPLIERS);
-  const [selectedVehicle, setSelectedVehicle] = useState('Site Bowser 01');
-  const [selectedMineSite, setSelectedMineSite] = useState('JBR Eastern — Talcher Site');
+  const [tankerVehicles, setTankerVehicles] = useState<Array<{ id: string; licensePlate: string }>>([]);
+  const [selectedVehicle, setSelectedVehicle] = useState('');
+  const [selectedMineSite, setSelectedMineSite] = useState('');
   const [quantityLitres, setQuantityLitres] = useState('');
   const [ratePerLitre, setRatePerLitre] = useState('');
   const [approvalStatus, setApprovalStatus] = useState<'Draft' | 'Approved'>('Draft');
@@ -41,9 +43,21 @@ export function AddFuelPurchaseModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Fetch registered suppliers on open to auto-populate supply name options
+  // Fetch registered suppliers & tanker vehicles on open
   useEffect(() => {
     if (!isOpen) return;
+    const effectiveSite =
+      selectedMineSite ||
+      (currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+        ? currentMine
+        : !isAllMines && allowedMines.length === 1
+        ? allowedMines[0]
+        : mineSites[0]?.id || mineSites[0]?.siteName || '');
+
+    if (effectiveSite && !selectedMineSite) {
+      setSelectedMineSite(effectiveSite);
+    }
+
     async function loadSuppliers() {
       try {
         const res = await fetch('/api/procurement/suppliers');
@@ -56,23 +70,40 @@ export function AddFuelPurchaseModal({
             setSupplyName(merged[0]);
           }
         }
-      } catch (e) {
+      } catch {
         // Fallback to DEFAULT_SUPPLIERS
       }
     }
-    loadSuppliers();
-  }, [isOpen]);
 
-  useEffect(() => {
-    if (mineSites.length > 0) {
-      const match = mineSites.find((m) => m.id.includes('Talcher') || m.siteName.includes('Talcher'));
-      if (match) {
-        setSelectedMineSite(match.id || match.siteName);
-      } else {
-        setSelectedMineSite(mineSites[0].id || mineSites[0].siteName);
+    async function loadTankers() {
+      try {
+        const params = new URLSearchParams();
+        if (effectiveSite && effectiveSite !== 'ALL' && effectiveSite !== 'UNASSIGNED') {
+          params.set('mine_site', effectiveSite);
+        }
+        const res = await fetch(`/api/fuel/options?${params.toString()}`);
+        const json = await res.json();
+        if (res.ok && json.success && json.data) {
+          const tankers = json.data.bowserVehicles || [];
+          setTankerVehicles(tankers);
+          if (tankers.length > 0) {
+            setSelectedVehicle((prev) =>
+              tankers.some((t: any) => (t.licensePlate || t.id) === prev)
+                ? prev
+                : tankers[0].licensePlate || tankers[0].id
+            );
+          } else {
+            setSelectedVehicle('');
+          }
+        }
+      } catch {
+        // Ignore
       }
     }
-  }, [mineSites]);
+
+    loadSuppliers();
+    loadTankers();
+  }, [isOpen, currentMine, isAllMines, allowedMines, mineSites, selectedMineSite]);
 
   if (!isOpen) return null;
 
@@ -98,18 +129,22 @@ export function AddFuelPurchaseModal({
       return;
     }
 
+    if (!selectedMineSite || selectedMineSite === 'ALL' || selectedMineSite === 'UNASSIGNED') {
+      setError('Please select a valid Mine Site Location.');
+      return;
+    }
+    if (!selectedVehicle) {
+      setError('Please select a Target Tanker / Bowser vehicle.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      // Normalize mine site name: replace single hyphen with em dash '—' to match Frappe doctype
-      const normalizedMineSite = (selectedMineSite || 'JBR Eastern — Talcher Site')
-        .replace(/\s*-\s*/g, ' — ')
-        .trim();
-
       const payload = {
         fuelDate,
         fuelStation: supplyName.trim(),
-        vehicle: selectedVehicle || 'Site Bowser 01',
-        mineSite: normalizedMineSite,
+        vehicle: selectedVehicle,
+        mineSite: selectedMineSite.trim(),
         fuelSource: 'Site Bowser',
         odometerReading: 0,
         isFullTank: true,
@@ -238,10 +273,9 @@ export function AddFuelPurchaseModal({
                   onChange={(e) => setSelectedMineSite(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-900 font-medium"
                 >
-                  <option value="JBR Eastern — Talcher Site">JBR Eastern — Talcher Site</option>
-                  <option value="JBR Eastern — Ib Valley Site">JBR Eastern — Ib Valley Site</option>
+                  <option value="">-- Select Mine Site --</option>
                   {mineSites
-                    .filter((m) => !m.siteName.includes('Talcher') && !m.siteName.includes('Ib Valley'))
+                    .filter((m) => isAllMines || allowedMines.includes(m.id || m.siteName))
                     .map((m) => (
                       <option key={m.id} value={m.id || m.siteName}>
                         {m.siteName}
@@ -282,15 +316,18 @@ export function AddFuelPurchaseModal({
                 <select
                   value={selectedVehicle}
                   onChange={(e) => setSelectedVehicle(e.target.value)}
+                  required
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-800 font-medium"
                 >
-                  <option value="Site Bowser 01">Site Bowser 01</option>
-                  <option value="Site Bowser 02">Site Bowser 02</option>
-                  {vehicles.map((v) => (
-                    <option key={v.id} value={v.licensePlate || v.id}>
-                      {v.licensePlate || v.id}
-                    </option>
-                  ))}
+                  {tankerVehicles.length === 0 ? (
+                    <option value="">No tanker vehicle at this site</option>
+                  ) : (
+                    tankerVehicles.map((v) => (
+                      <option key={v.id} value={v.licensePlate || v.id}>
+                        {v.licensePlate || v.id}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 

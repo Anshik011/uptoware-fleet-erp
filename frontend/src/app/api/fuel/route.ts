@@ -205,7 +205,7 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedMineSite = mineSite
-      ? String(mineSite).replace(/\s*-\s*/g, ' — ').trim()
+      ? String(mineSite).trim()
       : undefined;
 
     const input: CreateFuelLogInput = {
