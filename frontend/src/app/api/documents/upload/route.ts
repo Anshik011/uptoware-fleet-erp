@@ -24,7 +24,7 @@ const ALLOWED_EXTENSIONS = new Set([
   '.mov',
   '.avi',
 ]);
-const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25MB cap to support photo & short video verification proofs
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB cap to conserve VPS storage & memory
 
 export async function POST(request: NextRequest) {
   try {
