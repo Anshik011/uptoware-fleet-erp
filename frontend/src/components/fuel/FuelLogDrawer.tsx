@@ -27,6 +27,7 @@ interface FuelLogDrawerProps {
   onClose: () => void;
   onOpenApprovalModal: (log: FuelLog, action: 'Approve' | 'Reject' | 'Re-open') => void;
   canManage: boolean;
+  canApprove?: boolean;
 }
 
 export function FuelLogDrawer({
@@ -34,7 +35,9 @@ export function FuelLogDrawer({
   onClose,
   onOpenApprovalModal,
   canManage,
+  canApprove,
 }: FuelLogDrawerProps) {
+  const allowApprove = canApprove ?? canManage;
   const [log, setLog] = useState<FuelLog | null>(null);
   const [recentLogs, setRecentLogs] = useState<FuelLog[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -325,7 +328,7 @@ export function FuelLogDrawer({
         </div>
 
         {/* Drawer Footer Actions */}
-        {log && canManage && (
+        {log && allowApprove && (
           <div className="p-4 border-t border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3">
             {log.approvalStatus === 'Draft' ? (
               <div className="flex items-center gap-2 w-full justify-end">

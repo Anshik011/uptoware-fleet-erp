@@ -65,7 +65,8 @@ interface VehicleOption {
 }
 
 function SalesContent() {
-  const { user } = useAuth();
+  const { user, hasRole } = useAuth();
+  const canApprove = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
   const searchParams = useSearchParams();
   const { currentMine, allowedMines, isAllMines, isSingleMine, mineOptions } = useMine();
 
@@ -641,18 +642,24 @@ function SalesContent() {
                             </td>
                             <td className="py-3 px-4 text-right">
                               {isPending ? (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="primary"
-                                  isLoading={approvingId === sale.id}
-                                  disabled={approvingId === sale.id}
-                                  onClick={() => handleApproveSale(sale.id)}
-                                  className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold flex items-center gap-1 shadow-2xs ml-auto"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Approve & Submit</span>
-                                </Button>
+                                canApprove ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="primary"
+                                    isLoading={approvingId === sale.id}
+                                    disabled={approvingId === sale.id}
+                                    onClick={() => handleApproveSale(sale.id)}
+                                    className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold flex items-center gap-1 shadow-2xs ml-auto"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    <span>Approve & Submit</span>
+                                  </Button>
+                                ) : (
+                                  <span className="text-amber-700 text-[11px] font-semibold">
+                                    Awaiting Approval
+                                  </span>
+                                )
                               ) : (
                                 <span className="text-emerald-700 text-[11px] font-semibold flex items-center justify-end gap-1">
                                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -785,18 +792,24 @@ function SalesContent() {
                           </td>
                           <td className="py-3 px-4 text-right">
                             {isPending ? (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="primary"
-                                isLoading={approvingId === sale.id}
-                                disabled={approvingId === sale.id}
-                                onClick={() => handleApproveSale(sale.id)}
-                                className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold flex items-center gap-1 shadow-2xs ml-auto"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Approve</span>
-                              </Button>
+                              canApprove ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="primary"
+                                  isLoading={approvingId === sale.id}
+                                  disabled={approvingId === sale.id}
+                                  onClick={() => handleApproveSale(sale.id)}
+                                  className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold flex items-center gap-1 shadow-2xs ml-auto"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Approve</span>
+                                </Button>
+                              ) : (
+                                <span className="text-amber-700 text-[11px] font-semibold">
+                                  Awaiting Approval
+                                </span>
+                              )
                             ) : (
                               <span className="text-emerald-700 text-[11px] font-semibold flex items-center justify-end gap-1">
                                 <CheckCircle2 className="w-3.5 h-3.5" />

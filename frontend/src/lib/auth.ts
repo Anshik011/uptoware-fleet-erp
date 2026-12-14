@@ -264,8 +264,8 @@ export const PERMISSION_MATRIX: Record<
     full: ['Administrator'],
   },
   documents: {
-    view: ['Fleet Manager', 'Dispatcher', 'Administrator'],
-    manage: ['Fleet Manager', 'Administrator'],
+    view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Maintenance Stores User', 'Administrator'],
+    manage: ['Fleet Manager', 'Workshop Supervisor', 'Maintenance Stores User', 'Administrator'],
     full: ['Administrator'],
   },
   shifts: {

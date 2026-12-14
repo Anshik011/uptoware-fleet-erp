@@ -2186,6 +2186,7 @@ export async function updateMiningTrip(
     ratePerTon?: number;
     shift?: string;
     vehicle?: string;
+    dispatchDate?: string;
     finalize?: boolean;
     tripStatus?: string;
     workflowState?: string;
@@ -2200,6 +2201,12 @@ export async function updateMiningTrip(
   if (updates.ratePerTon != null) payload.rate_per_ton = Number(updates.ratePerTon);
   if (updates.shift != null) payload.custom_shift = updates.shift;
   if (updates.vehicle != null) payload.vehicle = updates.vehicle;
+  if (updates.dispatchDate != null) {
+    payload.dispatch_date_time =
+      updates.dispatchDate.includes(' ') || updates.dispatchDate.includes('T')
+        ? updates.dispatchDate
+        : `${updates.dispatchDate} 00:00:00`;
+  }
 
   const count = Number(updates.tripCount ?? 1);
   const avg = Number(updates.averageTonnage ?? 0);
@@ -3592,7 +3599,7 @@ export async function applyFuelTransition(
 
 export async function getFuelOptions(sessionCookie: string): Promise<{
   vehicles: Array<{ id: string; licensePlate: string; lastOdometer: number; status: string; customMineSite?: string }>;
-  bowserVehicles: Array<{ id: string; licensePlate: string; customMineSite?: string }>;
+  bowserVehicles: Array<{ id: string; licensePlate: string; customMineSite?: string; balanceLitres: number }>;
   drivers: Array<{ id: string; fullName: string; status: string; customMineSite?: string }>;
   mineSites: Array<{ id: string; siteName: string }>;
   fuelSources: string[];
@@ -3659,6 +3666,53 @@ export async function getFuelOptions(sessionCookie: string): Promise<{
     console.warn('Could not fetch Fuel Log metadata options:', e);
   }
 
+  const normalizePlate = (v?: string) => (v || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+  const balanceMap: Record<string, number> = {};
+
+  try {
+    const fuelLogsRes = await frappeFetch<{
+      data?: Array<{
+        vehicle?: string;
+        fuel_station?: string;
+        quantity_litres?: number;
+        remarks?: string;
+        approval_status?: string;
+      }>;
+    }>(
+      '/api/resource/Fuel%20Log?fields=' +
+        encodeURIComponent(
+          JSON.stringify(['vehicle', 'fuel_station', 'quantity_litres', 'remarks', 'approval_status'])
+        ) +
+        '&limit_page_length=1000',
+      { sessionCookie }
+    );
+
+    for (const row of fuelLogsRes.data || []) {
+      const qty = Number(row.quantity_litres || 0);
+      if (!qty) continue;
+      const rem = (row.remarks || '').toUpperCase();
+      const station = (row.fuel_station || '').toUpperCase();
+      const isPurchase =
+        rem.includes('[TYPE:PURCHASE]') ||
+        rem.includes('PURCHASE') ||
+        station.includes('PURCHASE') ||
+        station.includes('INWARD');
+      const status = row.approval_status || 'Draft';
+
+      if (isPurchase) {
+        if (status === 'Approved') {
+          const key = normalizePlate(row.vehicle);
+          if (key) balanceMap[key] = (balanceMap[key] || 0) + qty;
+        }
+      } else if (status !== 'Rejected') {
+        const key = normalizePlate(row.fuel_station || row.vehicle);
+        if (key) balanceMap[key] = (balanceMap[key] || 0) - qty;
+      }
+    }
+  } catch (e) {
+    console.warn('Could not compute bowser fuel balances:', e);
+  }
+
   const bowserVehicles = vehicles
     .filter((v) => {
       if (v.status !== 'Active') return false;
@@ -3669,6 +3723,7 @@ export async function getFuelOptions(sessionCookie: string): Promise<{
       id: v.id,
       licensePlate: v.licensePlate,
       customMineSite: v.customMineSite,
+      balanceLitres: Math.round((balanceMap[normalizePlate(v.licensePlate || v.id)] || 0) * 100) / 100,
     }));
 
   return {

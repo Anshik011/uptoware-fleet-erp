@@ -28,7 +28,7 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
   const [drivers, setDrivers] = useState<Array<{ id: string; fullName: string; customMineSite?: string; mineSite?: string }>>([]);
   const [mineSites, setMineSites] = useState<Array<{ id: string; siteName: string }>>([]);
   const [fuelSources, setFuelSources] = useState<string[]>(['Site Bowser', 'External Pump']);
-  const [bowserVehicles, setBowserVehicles] = useState<Array<{ id: string; licensePlate: string; customMineSite?: string }>>([]);
+  const [bowserVehicles, setBowserVehicles] = useState<Array<{ id: string; licensePlate: string; customMineSite?: string; balanceLitres?: number }>>([]);
   const [paymentMethods, setPaymentMethods] = useState<string[]>(['Company Card', 'Bank Transfer', 'UPI', 'Cash']);
 
   // Form State
@@ -86,7 +86,17 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
         if (json.data.drivers) setDrivers(json.data.drivers);
         if (json.data.mineSites) setMineSites(json.data.mineSites);
         if (json.data.fuelSources?.length) setFuelSources(json.data.fuelSources);
-        if (json.data.bowserVehicles) setBowserVehicles(json.data.bowserVehicles);
+        if (json.data.bowserVehicles) {
+          const bowsers = json.data.bowserVehicles as Array<{ id: string; licensePlate: string; customMineSite?: string; balanceLitres?: number }>;
+          setBowserVehicles(bowsers);
+          if (bowsers.length > 0) {
+            setFuelSource(`BOWSER:${bowsers[0].licensePlate}` as FuelSource);
+            setFuelStation(bowsers[0].licensePlate);
+          } else {
+            setFuelSource('' as FuelSource);
+            setFuelStation('');
+          }
+        }
         if (json.data.paymentMethods?.length) setPaymentMethods(json.data.paymentMethods);
 
         if (selectCreated) {
@@ -331,32 +341,49 @@ export function AddFuelModal({ isOpen, onClose, onSuccess }: AddFuelModalProps) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Fuel Source *
+                  Fuel Source (Tanker) *
                 </label>
                 <select
                   value={fuelSource}
                   onChange={(e) => {
-                  const val = e.target.value;
-                  setFuelSource(val as FuelSource);
-                  if (val.startsWith('BOWSER:')) {
-                    setFuelStation(val.replace('BOWSER:', ''));
-                  }
-                }}
+                    const val = e.target.value;
+                    setFuelSource(val as FuelSource);
+                    if (val.startsWith('BOWSER:')) {
+                      setFuelStation(val.replace('BOWSER:', ''));
+                    } else {
+                      setFuelStation('');
+                    }
+                  }}
                   data-testid="select-fuel-source"
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 shadow-xs"
                   required
                 >
-                  {fuelSources.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                  {bowserVehicles.map((bv) => (
-                    <option key={`bowser-${bv.id}`} value={`BOWSER:${bv.licensePlate}`}>
-                      Bowser — {bv.licensePlate}
-                    </option>
-                  ))}
+                  {bowserVehicles.length === 0 ? (
+                    <option value="">No tanker vehicle available</option>
+                  ) : (
+                    bowserVehicles.map((bv) => (
+                      <option key={`bowser-${bv.id}`} value={`BOWSER:${bv.licensePlate}`}>
+                        {bv.licensePlate}
+                      </option>
+                    ))
+                  )}
                 </select>
+                {(() => {
+                  const selectedPlate = String(fuelSource).startsWith('BOWSER:')
+                    ? String(fuelSource).replace('BOWSER:', '')
+                    : '';
+                  const selectedBowser = bowserVehicles.find((bv) => bv.licensePlate === selectedPlate);
+                  if (!selectedBowser) return null;
+                  const bal = selectedBowser.balanceLitres ?? 0;
+                  return (
+                    <p className="mt-1.5 text-[11px] font-semibold text-slate-600 flex items-center justify-between bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1">
+                      <span>Available Balance ({selectedBowser.licensePlate}):</span>
+                      <span className={bal > 0 ? 'font-mono font-bold text-emerald-700' : 'font-mono font-bold text-rose-700'}>
+                        {bal.toLocaleString('en-IN', { maximumFractionDigits: 2 })} L
+                      </span>
+                    </p>
+                  );
+                })()}
               </div>
 
               <LinkedField

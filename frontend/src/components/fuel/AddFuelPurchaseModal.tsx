@@ -38,7 +38,6 @@ export function AddFuelPurchaseModal({
   const [selectedMineSite, setSelectedMineSite] = useState('');
   const [quantityLitres, setQuantityLitres] = useState('');
   const [ratePerLitre, setRatePerLitre] = useState('');
-  const [approvalStatus, setApprovalStatus] = useState<'Draft' | 'Approved'>('Draft');
   const [remarks, setRemarks] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,15 +164,6 @@ export function AddFuelPurchaseModal({
         throw new Error(json.error || 'Failed to record fuel purchase.');
       }
 
-      // If user selected instant Approved status, trigger approval transition
-      if (approvalStatus === 'Approved' && json.data?.id) {
-        await fetch(`/api/fuel/${encodeURIComponent(json.data.id)}/transition`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'Approve' }),
-        }).catch(() => null);
-      }
-
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -295,7 +285,7 @@ export function AddFuelPurchaseModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
                   Purchase Date <span className="text-rose-500">*</span>
@@ -328,20 +318,6 @@ export function AddFuelPurchaseModal({
                       </option>
                     ))
                   )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1">
-                  Workflow Status <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  value={approvalStatus}
-                  onChange={(e) => setApprovalStatus(e.target.value as 'Draft' | 'Approved')}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-900 text-slate-800 font-medium"
-                >
-                  <option value="Draft">Pending Approval (Draft)</option>
-                  <option value="Approved">Direct Approved</option>
                 </select>
               </div>
             </div>

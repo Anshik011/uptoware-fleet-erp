@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { TripTable } from '@/components/trips/TripTable';
 import { TripDrawer } from '@/components/trips/TripDrawer';
 import { CreateTripModal } from '@/components/trips/CreateTripModal';
+import { EditTripModal } from '@/components/trips/EditTripModal';
 import { TripWorkflowModal } from '@/components/trips/TripWorkflowModal';
 import { MiningTrip } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
@@ -89,6 +90,7 @@ function TripsTableSection() {
     }
   }, [actionParam]);
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [editingTrip, setEditingTrip] = useState<MiningTrip | null>(null);
   const [workflowAction, setWorkflowAction] = useState<{
     isOpen: boolean;
     trip: MiningTrip | null;
@@ -445,7 +447,7 @@ function TripsTableSection() {
         <TripTable
           trips={trips}
           onSelectTrip={(id) => setSelectedTripId(id)}
-          onEditTrip={(trip) => setSelectedTripId(trip.id)}
+          onEditTrip={(trip) => setEditingTrip(trip)}
           onDeleteTrip={handleDeleteTrip}
           onOpenCreateTrip={() => setIsCreateModalOpen(true)}
           onOpenActionModal={handleOpenActionModal}
@@ -479,6 +481,15 @@ function TripsTableSection() {
         isOpen={isCreateModalOpen}
         initialMode={modalMode}
         onClose={() => setIsCreateModalOpen(false)}
+        onSuccess={() => {
+          fetchTrips();
+        }}
+      />
+
+      {/* Edit Trip Modal */}
+      <EditTripModal
+        trip={editingTrip}
+        onClose={() => setEditingTrip(null)}
         onSuccess={() => {
           fetchTrips();
         }}

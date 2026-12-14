@@ -38,6 +38,7 @@ interface FuelPurchaseSaleLedgerProps {
   onApproveLog: (log: FuelLog) => void;
   onSelectLog: (log: FuelLog) => void;
   canManage: boolean;
+  canApprove?: boolean;
 }
 
 export function isFuelPurchase(log: FuelLog): boolean {
@@ -62,7 +63,9 @@ export function FuelPurchaseSaleLedger({
   onApproveLog,
   onSelectLog,
   canManage,
+  canApprove,
 }: FuelPurchaseSaleLedgerProps) {
+  const allowApprove = canApprove ?? canManage;
   const [tab, setTab] = useState<'purchase' | 'sale' | 'ledger' | 'vehicle'>(
     activeSubTab === 'vehicle' ? 'vehicle' : activeSubTab
   );
@@ -830,7 +833,7 @@ export function FuelPurchaseSaleLedger({
                           className="py-3 px-4 text-right print:hidden"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {isDraft && canManage && (
+                          {isDraft && allowApprove && (
                             <button
                               type="button"
                               onClick={() => onApproveLog(l)}
@@ -953,7 +956,7 @@ export function FuelPurchaseSaleLedger({
                           className="py-3 px-4 text-right print:hidden"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {isDraft && canManage && (
+                          {isDraft && allowApprove && (
                             <button
                               type="button"
                               onClick={() => onApproveLog(l)}

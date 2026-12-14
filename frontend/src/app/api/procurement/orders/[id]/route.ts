@@ -69,6 +69,16 @@ export async function POST(
       );
     }
 
+    if (
+      action === 'submit' &&
+      (auth.user.role === 'Workshop Supervisor' || auth.user.role === 'Maintenance Stores User')
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Workshop Supervisor cannot approve or submit Purchase Orders.' },
+        { status: 403 }
+      );
+    }
+
     const updated = await applyPurchaseOrderWorkflow(auth.sid, id, action, {
       evidenceMediaUrl: body.evidenceMediaUrl,
       workshopSignature: body.workshopSignature,

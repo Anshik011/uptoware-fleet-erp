@@ -48,9 +48,13 @@ export async function PATCH(
       );
     }
 
-    if (!checkPermission(auth.user, 'revenue', 'manage') && !checkPermission(auth.user, 'inventory', 'manage')) {
+    if (
+      (!checkPermission(auth.user, 'revenue', 'manage') && !checkPermission(auth.user, 'inventory', 'manage')) ||
+      auth.user.role === 'Workshop Supervisor' ||
+      auth.user.role === 'Maintenance Stores User'
+    ) {
       return NextResponse.json(
-        { success: false, error: 'Forbidden: Insufficient permissions to approve/submit parts sales.' },
+        { success: false, error: 'Forbidden: Only authorized fleet or accounting roles can approve/submit parts sales.' },
         { status: 403 }
       );
     }

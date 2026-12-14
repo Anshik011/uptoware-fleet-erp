@@ -7,10 +7,24 @@ const ALLOWED_MIME_TYPES = new Set([
   'image/png',
   'image/jpg',
   'image/webp',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-msvideo',
 ]);
 
-const ALLOWED_EXTENSIONS = new Set(['.pdf', '.jpeg', '.jpg', '.png', '.webp']);
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB cap to conserve deployment storage & memory
+const ALLOWED_EXTENSIONS = new Set([
+  '.pdf',
+  '.jpeg',
+  '.jpg',
+  '.png',
+  '.webp',
+  '.mp4',
+  '.webm',
+  '.mov',
+  '.avi',
+]);
+const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25MB cap to support photo & short video verification proofs
 
 export async function POST(request: NextRequest) {
   try {

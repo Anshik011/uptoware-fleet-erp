@@ -41,6 +41,7 @@ function FuelPageContent() {
     'Maintenance Stores User',
     'Administrator',
   ]);
+  const canApprove = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
 
   const paramTab = searchParams.get('tab');
   const initialTab: 'sale' | 'purchase' | 'ledger' | 'average' =
@@ -361,6 +362,7 @@ function FuelPageContent() {
           onApproveLog={handleQuickApprove}
           onSelectLog={(log) => setSelectedLogId(log.id)}
           canManage={canManage}
+          canApprove={canApprove}
         />
       ) : (
         /* TAB: FUEL SALE (DISPENSATION) */
@@ -376,6 +378,7 @@ function FuelPageContent() {
             onApproveLog={handleQuickApprove}
             onSelectLog={(log) => setSelectedLogId(log.id)}
             canManage={canManage}
+            canApprove={canApprove}
           />
         </div>
       )}
@@ -405,6 +408,7 @@ function FuelPageContent() {
           setApprovalModalState({ log, action });
         }}
         canManage={canManage}
+        canApprove={canApprove}
       />
 
       {/* Fuel Approval Modal */}

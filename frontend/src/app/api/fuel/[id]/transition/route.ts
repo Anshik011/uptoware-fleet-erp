@@ -84,9 +84,7 @@ export async function POST(
       const canApproveFuel =
         auth.user.role === 'Fleet Manager' ||
         auth.user.role === 'Administrator' ||
-        auth.user.role === 'Accountant' ||
-        auth.user.role === 'Workshop Supervisor' ||
-        auth.user.role === 'Maintenance Stores User';
+        auth.user.role === 'Accountant';
       if (!canApproveFuel) {
         return NextResponse.json(
           {
