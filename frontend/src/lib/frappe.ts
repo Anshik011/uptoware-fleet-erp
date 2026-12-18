@@ -364,6 +364,9 @@ export function calculateStatutoryDoc(
   }
 
   const expiry = new Date(dateStr);
+  if (Number.isNaN(expiry.getTime())) {
+    return { title, expiryDate: null, status: 'missing', daysRemaining: null };
+  }
   const now = new Date();
   const diffTime = expiry.getTime() - now.getTime();
   const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
@@ -572,6 +575,7 @@ export async function getDriverDetails(
       'destination',
       'material_type',
       'net_weight_tons',
+      'rate_per_ton',
       'gross_revenue',
       'trip_status',
       'dispatch_date_time',
@@ -921,6 +925,7 @@ export async function getMineSiteDetails(
       'destination',
       'material_type',
       'net_weight_tons',
+      'rate_per_ton',
       'gross_revenue',
       'trip_status',
       'dispatch_date_time',
@@ -1242,6 +1247,7 @@ export async function getVehicleDetails(
       'destination',
       'material_type',
       'net_weight_tons',
+      'rate_per_ton',
       'gross_revenue',
       'trip_status',
       'dispatch_date_time',
@@ -1262,7 +1268,12 @@ export async function getVehicleDetails(
       destination: t.destination || '',
       materialType: t.material_type || '',
       netWeightTons: Number(t.net_weight_tons) || 0,
-      grossRevenue: Number(t.gross_revenue) || 0,
+      grossRevenue:
+        Number(t.gross_revenue) > 0
+          ? Number(t.gross_revenue)
+          : Number(t.net_weight_tons || 0) > 0 && Number(t.rate_per_ton || 0) > 0
+            ? Math.round(Number(t.net_weight_tons) * Number(t.rate_per_ton) * 100) / 100
+            : 0,
       status: t.trip_status || '',
       tripStatus: t.trip_status || 'Draft',
       workflowState: t.workflow_state || t.trip_status || 'Draft',
@@ -1531,6 +1542,7 @@ export async function getDashboardData(
       'destination',
       'material_type',
       'net_weight_tons',
+      'rate_per_ton',
       'gross_revenue',
       'trip_status',
       'workflow_state',
@@ -1558,7 +1570,12 @@ export async function getDashboardData(
       destination: t.destination || '',
       materialType: t.material_type || '',
       netWeightTons: Number(t.net_weight_tons) || 0,
-      grossRevenue: Number(t.gross_revenue) || 0,
+      grossRevenue:
+        Number(t.gross_revenue) > 0
+          ? Number(t.gross_revenue)
+          : Number(t.net_weight_tons || 0) > 0 && Number(t.rate_per_ton || 0) > 0
+            ? Math.round(Number(t.net_weight_tons) * Number(t.rate_per_ton) * 100) / 100
+            : 0,
       status: t.trip_status || '',
       tripStatus: t.trip_status || 'Draft',
       workflowState: t.workflow_state || t.trip_status || '',
@@ -1639,7 +1656,7 @@ export async function getDashboardData(
     );
 
     // Aggregate breakdown repair costs
-    const bdFields = JSON.stringify(['total_repair_cost', 'is_test_record', 'mine_site']);
+    const bdFields = JSON.stringify(['total_repair_cost', 'parts_cost', 'labour_cost', 'resolution_type', 'is_test_record', 'mine_site']);
     const bdFilterConditions: any[] = includeTest ? [] : [['is_test_record', '=', 0]];
     if (mineSite && mineSite !== 'ALL') {
       bdFilterConditions.push(['mine_site', '=', mineSite]);
@@ -1651,10 +1668,13 @@ export async function getDashboardData(
       )}&filters=${encodeURIComponent(bdFilters)}&limit_page_length=500`,
       { sessionCookie }
     ).catch(() => ({ data: [] }));
-    const maintenanceCost = (bdRes.data || []).reduce(
-      (acc, b) => acc + (Number(b.total_repair_cost) || 0),
-      0
-    );
+    const maintenanceCost = (bdRes.data || [])
+      .filter((b) => b.resolution_type !== 'Rejected')
+      .reduce(
+        (acc, b) =>
+          acc + (Number(b.total_repair_cost) || ((Number(b.parts_cost) || 0) + (Number(b.labour_cost) || 0))),
+        0
+      );
 
     // Aggregate operational expenses
     const expFields = JSON.stringify(['amount', 'approval_status', 'is_test_record', 'mine_site']);
@@ -1882,7 +1902,7 @@ export async function getMiningTrips(
   if (filters?.status && filters.status !== 'All') {
     tripFilters.push(['trip_status', '=', filters.status]);
   }
-  if (filters?.mineSite) {
+  if (filters?.mineSite && filters.mineSite !== 'ALL') {
     tripFilters.push(['mine_site', '=', filters.mineSite]);
   }
   if (filters?.vehicle) {
@@ -2208,11 +2228,36 @@ export async function updateMiningTrip(
         : `${updates.dispatchDate} 00:00:00`;
   }
 
-  const count = Number(updates.tripCount ?? 1);
-  const avg = Number(updates.averageTonnage ?? 0);
-  const rate = Number(updates.leadRate ?? updates.ratePerTon ?? 0);
+  const needsQtyOrAmountRecalc =
+    updates.averageTonnage != null ||
+    updates.tripCount != null ||
+    updates.leadRate != null ||
+    updates.ratePerTon != null;
 
-  if (updates.averageTonnage != null || updates.tripCount != null) {
+  if (needsQtyOrAmountRecalc) {
+    let existingDoc: any = null;
+    const missingFactor =
+      updates.tripCount == null ||
+      updates.averageTonnage == null ||
+      (updates.leadRate == null && updates.ratePerTon == null);
+    if (missingFactor) {
+      try {
+        const existingRes = await frappeFetch<{ data: any }>(
+          `/api/resource/Mining%20Trip/${encodeURIComponent(id)}`,
+          { sessionCookie }
+        );
+        existingDoc = existingRes.data || null;
+      } catch {
+        existingDoc = null;
+      }
+    }
+
+    const count = Number(updates.tripCount ?? existingDoc?.custom_trip_count ?? 1);
+    const avg = Number(updates.averageTonnage ?? existingDoc?.custom_average_tonnage ?? 0);
+    const rate = Number(
+      updates.leadRate ?? updates.ratePerTon ?? existingDoc?.custom_lead_rate ?? existingDoc?.rate_per_ton ?? 0
+    );
+
     const qty = count * avg;
     payload.custom_calculated_quantity = qty;
     payload.net_weight_tons = qty;
@@ -2283,8 +2328,8 @@ export async function updateMiningTrip(
       }
     }
 
-    // Step C: If Weighbridge Confirmed (or not yet Approved), Approve
-    if (currentState === 'Weighbridge Confirmed' || currentState !== 'Approved') {
+    // Step C: If Weighbridge Confirmed, Approve
+    if (currentState === 'Weighbridge Confirmed') {
       try {
         const wf3 = await frappeFetch<{ message?: any }>(
           '/api/method/frappe.model.workflow.apply_workflow',
@@ -5307,6 +5352,7 @@ export async function getStockMovements(
         'custom_vehicle_breakdown',
         'custom_is_return',
         'docstatus',
+        'total_qty',
         'total_amount',
         'remarks',
       ])
@@ -5375,7 +5421,30 @@ export async function getStockMovements(
     };
   });
 
-  return { movements, totalCount: movements.length };
+  let filteredMovements = movements;
+  if (filters?.warehouse && filters.warehouse !== 'ALL') {
+    filteredMovements = filteredMovements.filter(
+      (m) =>
+        m.fromWarehouse === filters.warehouse ||
+        m.toWarehouse === filters.warehouse ||
+        m.items.some((i) => i.sWarehouse === filters.warehouse || i.tWarehouse === filters.warehouse)
+    );
+  }
+  if (filters?.search && filters.search.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    filteredMovements = filteredMovements.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.remarks && m.remarks.toLowerCase().includes(q)) ||
+        (m.vehicle && m.vehicle.toLowerCase().includes(q)) ||
+        (m.vehicleBreakdown && m.vehicleBreakdown.toLowerCase().includes(q)) ||
+        m.items.some(
+          (i) => i.itemCode.toLowerCase().includes(q) || i.itemName.toLowerCase().includes(q)
+        )
+    );
+  }
+
+  return { movements: filteredMovements, totalCount: filteredMovements.length };
 }
 
 export async function createStockEntry(
@@ -5899,15 +5968,31 @@ export async function getPurchaseOrders(
     };
   });
 
+  let filteredOrders = orders;
+  if (filters?.search && filters.search.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    filteredOrders = filteredOrders.filter(
+      (o) =>
+        o.name.toLowerCase().includes(q) ||
+        o.supplier.toLowerCase().includes(q) ||
+        (o.vehicle && o.vehicle.toLowerCase().includes(q)) ||
+        (o.vehicleBreakdown && o.vehicleBreakdown.toLowerCase().includes(q)) ||
+        (o.mineSite && o.mineSite.toLowerCase().includes(q)) ||
+        (o.remarks && o.remarks.toLowerCase().includes(q))
+    );
+  }
+
   const metrics: ProcurementMetrics = {
-    totalSpend: orders.reduce((sum, o) => sum + o.grandTotal, 0),
-    openOrdersCount: orders.filter((o) => o.docstatus === 1 && o.status !== 'Completed').length,
-    pendingReceiptsCount: orders.filter((o) => o.status === 'To Receive and Bill' || o.status === 'To Receive').length,
+    totalSpend: filteredOrders
+      .filter((o) => o.docstatus !== 2 && o.status !== 'Cancelled')
+      .reduce((sum, o) => sum + o.grandTotal, 0),
+    openOrdersCount: filteredOrders.filter((o) => o.docstatus === 1 && o.status !== 'Completed').length,
+    pendingReceiptsCount: filteredOrders.filter((o) => o.status === 'To Receive and Bill' || o.status === 'To Receive').length,
     outstandingPayables: 0,
-    activeSuppliersCount: new Set(orders.map((o) => o.supplier)).size,
+    activeSuppliersCount: new Set(filteredOrders.map((o) => o.supplier)).size,
   };
 
-  return { orders, metrics };
+  return { orders: filteredOrders, metrics };
 }
 
 export async function getPurchaseOrderDetails(
@@ -6401,12 +6486,13 @@ export async function executeFleetReport(
   reportName: string,
   filters?: Record<string, any>
 ): Promise<FleetReportResult> {
+  const currentYear = new Date().getFullYear();
   const bodyPayload: any = {
     report_name: reportName,
     filters: {
       company: 'Uptoware',
-      from_date: '2026-01-01',
-      to_date: '2026-12-31',
+      from_date: `${currentYear}-01-01`,
+      to_date: `${currentYear}-12-31`,
       show_all: '1',
       ...filters,
       ...(reportName === 'Gross Profit' ? { group_by: filters?.group_by || 'Invoice' } : {}),
@@ -6682,17 +6768,12 @@ export async function getInsurancePolicies(
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  let activeCount = 0;
-  let expiringSoonCount = 0;
-  let expiredCount = 0;
-  let totalPremiumSpent = 0;
-
   const policies: VehicleInsurancePolicy[] = rawPolicies.map((p) => {
     const end = p.end_date ? new Date(p.end_date) : null;
     let daysRemaining: number | undefined = undefined;
     let expiryUrgency: 'valid' | 'expiring_soon' | 'expired' = 'valid';
 
-    if (end) {
+    if (end && !Number.isNaN(end.getTime())) {
       end.setHours(0, 0, 0, 0);
       daysRemaining = Math.ceil((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
       if (daysRemaining < 0) {
@@ -6703,18 +6784,6 @@ export async function getInsurancePolicies(
     }
 
     const premium = Number(p.premium_amount || 0);
-
-    if (p.policy_status === 'Active') {
-      activeCount++;
-      if (expiryUrgency === 'expiring_soon') expiringSoonCount++;
-      if (expiryUrgency === 'expired') expiredCount++;
-    } else if (p.policy_status === 'Expired') {
-      expiredCount++;
-    }
-
-    if (!p.is_test_record && p.policy_status !== 'Cancelled') {
-      totalPremiumSpent += premium;
-    }
 
     return {
       id: p.name,
@@ -6745,18 +6814,39 @@ export async function getInsurancePolicies(
     };
   });
 
-  const averagePremium = policies.length > 0 ? totalPremiumSpent / policies.length : 0;
+  const filteredPolicies =
+    filters?.search && filters.search.trim()
+      ? policies.filter((p) => {
+          const q = filters.search!.trim().toLowerCase();
+          return (
+            (p.policyNo && p.policyNo.toLowerCase().includes(q)) ||
+            (p.vehicle && p.vehicle.toLowerCase().includes(q)) ||
+            (p.insuranceCompany && p.insuranceCompany.toLowerCase().includes(q)) ||
+            (p.policyType && p.policyType.toLowerCase().includes(q))
+          );
+        })
+      : policies;
+
+  const premiumPolicies = filteredPolicies.filter(
+    (p) => !p.isTestRecord && p.policyStatus !== 'Cancelled'
+  );
+  const filteredPremiumSpent = premiumPolicies.reduce((sum, p) => sum + p.premiumAmount, 0);
+  const averagePremium = premiumPolicies.length > 0 ? filteredPremiumSpent / premiumPolicies.length : 0;
 
   const metrics: InsuranceMetrics = {
-    totalPolicies: policies.length,
-    activePolicies: activeCount,
-    expiringSoon: expiringSoonCount,
-    expired: expiredCount,
-    totalPremiumSpent,
+    totalPolicies: filteredPolicies.length,
+    activePolicies: filteredPolicies.filter((p) => p.policyStatus === 'Active').length,
+    expiringSoon: filteredPolicies.filter(
+      (p) => p.policyStatus === 'Active' && p.expiryUrgency === 'expiring_soon'
+    ).length,
+    expired: filteredPolicies.filter(
+      (p) => p.policyStatus === 'Expired' || (p.policyStatus === 'Active' && p.expiryUrgency === 'expired')
+    ).length,
+    totalPremiumSpent: filteredPremiumSpent,
     averagePremium,
   };
 
-  return { policies, metrics };
+  return { policies: filteredPolicies, metrics };
 }
 
 export async function getInsurancePolicyDetails(
@@ -7286,8 +7376,9 @@ export async function getFinancialDashboard(
   filters?: { fromDate?: string; toDate?: string; vehicle?: string; customer?: string; mineSite?: string },
   includeTest = false
 ): Promise<FinancialKpis> {
-  const defaultFrom = filters?.fromDate || '2026-01-01';
-  const defaultTo = filters?.toDate || '2026-12-31';
+  const currentYear = new Date().getFullYear();
+  const defaultFrom = filters?.fromDate || `${currentYear}-01-01`;
+  const defaultTo = filters?.toDate || `${currentYear}-12-31`;
 
   // 1. Invoiced Revenue strictly from submitted Sales Invoices (docstatus = 1)
   const invFields = JSON.stringify([
@@ -7448,7 +7539,10 @@ export async function getFinancialDashboard(
     bdFilterConditions.push(['breakdown_datetime', '>=', filters.fromDate]);
   }
   if (filters?.toDate) {
-    bdFilterConditions.push(['breakdown_datetime', '<=', filters.toDate]);
+    const bdToDate = /^\d{4}-\d{2}-\d{2}$/.test(filters.toDate)
+      ? `${filters.toDate} 23:59:59`
+      : filters.toDate;
+    bdFilterConditions.push(['breakdown_datetime', '<=', bdToDate]);
   }
   if (filters?.mineSite && filters.mineSite !== 'ALL') {
     bdFilterConditions.push(['mine_site', '=', filters.mineSite]);
@@ -7464,7 +7558,7 @@ export async function getFinancialDashboard(
   let maintenanceExpenses = 0;
   for (const b of bdRes.data || []) {
     if (b.resolution_type === 'Rejected') continue;
-    const c = Number(b.total_repair_cost) || 0;
+    const c = Number(b.total_repair_cost) || ((Number(b.parts_cost) || 0) + (Number(b.labour_cost) || 0));
     maintenanceExpenses += c;
     if (b.vehicle) {
       vehicleCostMap[b.vehicle] = (vehicleCostMap[b.vehicle] || 0) + c;
@@ -8226,17 +8320,20 @@ export async function getVehicleProfitability(
   filters?: { vehicle?: string; fromDate?: string; toDate?: string },
   includeTest = false
 ): Promise<VehicleProfitabilityRecord[]> {
+  const currentYear = new Date().getFullYear();
   const reportRes = await executeFleetReport(
     sessionCookie,
     'Vehicle-wise Revenue and Profitability',
     {
       vehicle: filters?.vehicle || '',
-      from_date: filters?.fromDate || '2026-01-01',
-      to_date: filters?.toDate || '2026-12-31',
+      from_date: filters?.fromDate || `${currentYear}-01-01`,
+      to_date: filters?.toDate || `${currentYear}-12-31`,
     }
   );
 
-  return (reportRes.result || []).map((r: any) => ({
+  return (reportRes.result || [])
+    .filter((r: any) => r && typeof r === 'object' && !Array.isArray(r))
+    .map((r: any) => ({
     vehicle: r.vehicle,
     make: r.make || 'Tata',
     model: r.model || 'Commercial Tipper',
@@ -8260,18 +8357,21 @@ export async function getTripProfitability(
   filters?: { vehicle?: string; mineSite?: string; fromDate?: string; toDate?: string },
   includeTest = false
 ): Promise<TripProfitabilityRecord[]> {
+  const currentYear = new Date().getFullYear();
   const reportRes = await executeFleetReport(
     sessionCookie,
     'Trip-wise Revenue and Profitability',
     {
       vehicle: filters?.vehicle || '',
       mine_site: filters?.mineSite || '',
-      from_date: filters?.fromDate || '2026-01-01',
-      to_date: filters?.toDate || '2026-12-31',
+      from_date: filters?.fromDate || `${currentYear}-01-01`,
+      to_date: filters?.toDate || `${currentYear}-12-31`,
     }
   );
 
-  return (reportRes.result || []).map((r: any) => ({
+  return (reportRes.result || [])
+    .filter((r: any) => r && typeof r === 'object' && !Array.isArray(r))
+    .map((r: any) => ({
     tripId: r.trip_id,
     materialType: r.material_type || r.material || 'Bulk Mineral Cargo',
     challanNumber: r.challan_number || r.challan_no || '',
@@ -8299,17 +8399,20 @@ export async function getCustomerRevenue(
   filters?: { customer?: string; fromDate?: string; toDate?: string },
   includeTest = false
 ): Promise<CustomerRevenueRecord[]> {
+  const currentYear = new Date().getFullYear();
   const reportRes = await executeFleetReport(
     sessionCookie,
     'Customer-wise Revenue',
     {
       customer: filters?.customer || '',
-      from_date: filters?.fromDate || '2026-01-01',
-      to_date: filters?.toDate || '2026-12-31',
+      from_date: filters?.fromDate || `${currentYear}-01-01`,
+      to_date: filters?.toDate || `${currentYear}-12-31`,
     }
   );
 
-  return (reportRes.result || []).map((r: any) => ({
+  return (reportRes.result || [])
+    .filter((r: any) => r && typeof r === 'object' && !Array.isArray(r))
+    .map((r: any) => ({
     customer: r.customer,
     customerGroup: r.customer_group || 'Commercial',
     invoicesCount: Number(r.invoices_count) || 0,
@@ -8427,7 +8530,10 @@ export async function getFleetAlerts(
     filters.push(['alert_timestamp', '>=', options.fromDate]);
   }
   if (options?.toDate) {
-    filters.push(['alert_timestamp', '<=', options.toDate]);
+    const alertToDate = /^\d{4}-\d{2}-\d{2}$/.test(options.toDate)
+      ? `${options.toDate} 23:59:59`
+      : options.toDate;
+    filters.push(['alert_timestamp', '<=', alertToDate]);
   }
 
   const limit = options?.limit ?? 100;
@@ -10599,7 +10705,7 @@ export async function getEmployeeAttendance(
 ): Promise<EmployeeAttendance[]> {
   const queryFilters: any[] = [];
   if (filters.employee) queryFilters.push(['employee', '=', filters.employee]);
-  if (filters.mineSite) queryFilters.push(['mine_site', '=', filters.mineSite]);
+  if (filters.mineSite && filters.mineSite !== 'ALL') queryFilters.push(['mine_site', '=', filters.mineSite]);
   if (filters.date) queryFilters.push(['attendance_date', '=', filters.date]);
   if (filters.startDate) queryFilters.push(['attendance_date', '>=', filters.startDate]);
   if (filters.endDate) queryFilters.push(['attendance_date', '<=', filters.endDate]);
@@ -10738,14 +10844,19 @@ export async function getEmployeeAttendanceSummary(
       mineSite: filters.mineSite,
       startDate,
       endDate,
-      limit: 1000,
+      limit: 2000,
     }),
-    getEmployees(sessionCookie, { limit: 200 }),
+    getEmployees(sessionCookie, { mineSite: filters.mineSite, limit: 500 }),
   ]);
 
   const empMap = new Map<string, EmployeeAttendanceSummary>();
   for (const emp of employees) {
-    if (!filters.mineSite || emp.customMineSite === filters.mineSite || emp.mineSite === filters.mineSite) {
+    if (
+      !filters.mineSite ||
+      filters.mineSite === 'ALL' ||
+      emp.customMineSite === filters.mineSite ||
+      emp.mineSite === filters.mineSite
+    ) {
       empMap.set(emp.id, {
         employee: emp.id,
         employeeName: emp.employeeName,
