@@ -353,6 +353,13 @@ export async function DELETE(
 
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
+    if (!auth.user.isAllMines) {
+      const existing = await getDriverDetails(auth.sid, decodedId, true);
+      if (!existing?.driver) {
+        return NextResponse.json({ success: false, error: `Driver '${decodedId}' not found.` }, { status: 404 });
+      }
+      assertMineAccess(auth.user, existing.driver.customMineSite);
+    }
 
     const { deleteDriver } = await import('@/lib/frappe');
     await deleteDriver(`sid=${auth.sid}`, decodedId);
@@ -362,6 +369,9 @@ export async function DELETE(
       message: `Driver ${decodedId} deleted successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /drivers/[id] DELETE error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete driver record.' },

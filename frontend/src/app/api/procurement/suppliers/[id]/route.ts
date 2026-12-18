@@ -47,8 +47,12 @@ export async function PUT(
     if (!auth) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Session required.' }, { status: 401 });
     }
-    if (!checkPermission(auth.user, 'suppliers', 'manage')) {
-      return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions.' }, { status: 403 });
+    if (
+      !checkPermission(auth.user, 'suppliers', 'manage') ||
+      auth.user.role === 'Workshop Supervisor' ||
+      auth.user.role === 'Maintenance Stores User'
+    ) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Only Fleet Manager, Accountant, or Administrator can delete suppliers.' }, { status: 403 });
     }
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
@@ -63,7 +67,7 @@ export async function PUT(
     const updated = await updateFrappeDoc('Supplier', decodedId, payload, `sid=${auth.sid}`);
     return NextResponse.json({ success: true, supplier: updated, message: 'Supplier updated successfully.' });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: err.message }, { status: err?.status || 500 });
   }
 }
 
@@ -76,8 +80,12 @@ export async function DELETE(
     if (!auth) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Session required.' }, { status: 401 });
     }
-    if (!checkPermission(auth.user, 'suppliers', 'manage')) {
-      return NextResponse.json({ success: false, error: 'Forbidden: Insufficient permissions.' }, { status: 403 });
+    if (
+      !checkPermission(auth.user, 'suppliers', 'manage') ||
+      auth.user.role === 'Workshop Supervisor' ||
+      auth.user.role === 'Maintenance Stores User'
+    ) {
+      return NextResponse.json({ success: false, error: 'Forbidden: Only Fleet Manager, Accountant, or Administrator can delete suppliers.' }, { status: 403 });
     }
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
@@ -86,7 +94,7 @@ export async function DELETE(
     await deleteFrappeDoc('Supplier', decodedId, `sid=${auth.sid}`);
     return NextResponse.json({ success: true, message: `Supplier ${decodedId} deleted successfully.` });
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message || 'Failed to delete supplier.' }, { status: 500 });
+    return NextResponse.json({ success: false, error: err.message || 'Failed to delete supplier.' }, { status: err?.status || 500 });
   }
 }
 

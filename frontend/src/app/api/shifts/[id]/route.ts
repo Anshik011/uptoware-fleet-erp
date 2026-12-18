@@ -102,7 +102,7 @@ export async function GET(
     console.error('Shift allocation GET [id] error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }
@@ -221,9 +221,10 @@ export async function PATCH(
     if (errorMsg.includes('ValidationError:')) {
       errorMsg = errorMsg.split('ValidationError:')[1].split('\n')[0].trim();
     }
+    const status = error?.status === 401 || error?.status === 403 ? error.status : error?.status || 400;
     return NextResponse.json(
       { success: false, error: errorMsg },
-      { status: 400 }
+      { status }
     );
   }
 }
@@ -261,12 +262,14 @@ export async function DELETE(
       );
     }
 
-    const isTestRecord = Boolean(getRes.message.is_test_record);
-    const isAdmin = auth.user.role === 'Administrator';
+    const isAdmin =
+      auth.user.role === 'Administrator' ||
+      auth.user.roles.includes('Administrator') ||
+      auth.user.roles.includes('System Manager');
 
-    if (!isAdmin && !isTestRecord) {
+    if (!isAdmin) {
       return NextResponse.json(
-        { success: false, error: 'Forbidden: Only administrators can delete genuine shift records.' },
+        { success: false, error: 'Forbidden: Only administrators can delete shift records.' },
         { status: 403 }
       );
     }
@@ -287,7 +290,7 @@ export async function DELETE(
     console.error('Shift allocation DELETE [id] error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }

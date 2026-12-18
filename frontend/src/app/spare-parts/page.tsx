@@ -71,9 +71,12 @@ function SparePartsContent() {
   const [scrapError, setScrapError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (tabParam === 'scrap') setActiveTab('scrap');
-    else if (tabParam === 'catalog') setActiveTab('catalog');
-  }, [tabParam]);
+    if (tabParam === 'scrap' || actionParam === 'scrap') {
+      setActiveTab('scrap');
+    } else {
+      setActiveTab('catalog');
+    }
+  }, [tabParam, actionParam]);
 
   useEffect(() => {
     if (actionParam === 'adjust') setIsAdjustmentModalOpen(true);

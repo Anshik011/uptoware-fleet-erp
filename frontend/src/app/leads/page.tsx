@@ -88,7 +88,11 @@ function LeadsContent() {
   const [isModalOpen, setIsModalOpen] = useState(actionParam === 'new');
 
   useEffect(() => {
-    if (tabParam) setActiveTab(tabParam);
+    if (tabParam === 'report') {
+      setActiveTab('report');
+    } else {
+      setActiveTab('home');
+    }
   }, [tabParam]);
 
   useEffect(() => {

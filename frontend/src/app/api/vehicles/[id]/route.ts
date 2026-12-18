@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getVehicleDetails } from '@/lib/frappe';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
-import { assertMineAccess, MineAuthorizationError } from '@/lib/mineAuth';
+import { assertMineAccess, validateWriteMineSite, MineAuthorizationError } from '@/lib/mineAuth';
 
 export async function GET(
   request: NextRequest,
@@ -119,7 +119,17 @@ export async function PUT(
 
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
+    if (!auth.user.isAllMines) {
+      const existing = await getVehicleDetails(auth.sid, decodedId);
+      if (!existing?.vehicle) {
+        return NextResponse.json({ success: false, error: 'Vehicle not found' }, { status: 404 });
+      }
+      assertMineAccess(auth.user, existing.vehicle.customMineSite);
+    }
     const body = await request.json();
+    if (body.customMineSite !== undefined || body.mineSite !== undefined) {
+      validateWriteMineSite(auth.user, body.customMineSite || body.mineSite);
+    }
 
     const payload: any = {};
     if (body.make !== undefined) payload.make = body.make;
@@ -154,6 +164,9 @@ export async function PUT(
       message: `Vehicle ${decodedId} updated successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /vehicles/[id] PUT error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update vehicle record.' },
@@ -191,6 +204,13 @@ export async function DELETE(
 
     const { id } = await params;
     const decodedId = decodeURIComponent(id).trim();
+    if (!auth.user.isAllMines) {
+      const existing = await getVehicleDetails(auth.sid, decodedId);
+      if (!existing?.vehicle) {
+        return NextResponse.json({ success: false, error: 'Vehicle not found' }, { status: 404 });
+      }
+      assertMineAccess(auth.user, existing.vehicle.customMineSite);
+    }
 
     const { deleteVehicle } = await import('@/lib/frappe');
     await deleteVehicle(`sid=${auth.sid}`, decodedId);
@@ -200,6 +220,9 @@ export async function DELETE(
       message: `Vehicle ${decodedId} deleted successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('API /vehicles/[id] DELETE error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete vehicle.' },

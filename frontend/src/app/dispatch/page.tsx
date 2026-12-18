@@ -24,7 +24,7 @@ import { useMine } from '@/context/MineContext';
 export default function DispatchOperationsPage() {
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
-  const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Site Supervisor User', 'Reconcile Incharge User', 'Administrator']);
 
   const [metrics, setMetrics] = useState<DispatchMetrics | null>(null);
   const [queue, setQueue] = useState<MiningTrip[]>([]);

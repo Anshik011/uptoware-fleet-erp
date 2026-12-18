@@ -53,6 +53,7 @@ function EmployeesContent() {
   const searchParams = useSearchParams();
   const isRosterOnlyUser = user?.role === 'Maintenance Stores User';
   const canManage = hasRole(['Fleet Manager', 'Administrator']);
+  const canManageAttendance = hasRole(['Fleet Manager', 'Administrator', 'Maintenance Stores User']);
 
   const tabParam = searchParams.get('tab') as ActiveTab | null;
   const statusParam = searchParams.get('status');
@@ -80,11 +81,15 @@ function EmployeesContent() {
       setActiveTab('roster');
       return;
     }
-    if (tabParam) setActiveTab(tabParam);
+    if (tabParam) {
+      setActiveTab(tabParam);
+    } else {
+      setActiveTab('directory');
+    }
   }, [tabParam, isRosterOnlyUser]);
 
   useEffect(() => {
-    if (statusParam) setStatusFilter(statusParam);
+    setStatusFilter(statusParam || 'ALL');
   }, [statusParam]);
 
   useEffect(() => {
@@ -1184,7 +1189,7 @@ function EmployeesContent() {
               </div>
 
               <div className="flex items-center gap-2">
-                {canManage && (
+                {canManageAttendance && (
                   <button
                     type="button"
                     onClick={handleMarkAllPresent}
@@ -1330,7 +1335,7 @@ function EmployeesContent() {
                                             handleMarkShiftAttendance(driverId, shift, 'Present', vPlate);
                                           }
                                         }}
-                                        disabled={!canManage || isSaving}
+                                        disabled={!canManageAttendance || isSaving}
                                         className="text-[11px] px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-900 bg-white"
                                       >
                                         <option value="">-- Assign Driver --</option>
@@ -1348,7 +1353,7 @@ function EmployeesContent() {
                                       <div className="flex items-center gap-1">
                                         <button
                                           type="button"
-                                          disabled={!canManage || isSaving}
+                                          disabled={!canManageAttendance || isSaving}
                                           onClick={() => {
                                             const targetId = attRecord?.employee || assignedDriverObj?.id;
                                             if (targetId) {
@@ -1367,7 +1372,7 @@ function EmployeesContent() {
                                         </button>
                                         <button
                                           type="button"
-                                          disabled={!canManage || isSaving}
+                                          disabled={!canManageAttendance || isSaving}
                                           onClick={() => {
                                             const targetId = attRecord?.employee || assignedDriverObj?.id;
                                             if (targetId) {
@@ -1533,7 +1538,7 @@ function EmployeesContent() {
                                   <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
                                     <button
                                       type="button"
-                                      disabled={isSaving || !canManage}
+                                      disabled={isSaving || !canManageAttendance}
                                       onClick={() => handleMarkShiftAttendance(emp.id, shift, 'Present')}
                                       className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
                                         att?.attendanceStatus === 'Present'
@@ -1545,7 +1550,7 @@ function EmployeesContent() {
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={isSaving || !canManage}
+                                      disabled={isSaving || !canManageAttendance}
                                       onClick={() => handleMarkShiftAttendance(emp.id, shift, 'Absent')}
                                       className={`px-3 py-1 rounded text-xs font-semibold transition-all ${
                                         att?.attendanceStatus === 'Absent'
@@ -1557,7 +1562,7 @@ function EmployeesContent() {
                                     </button>
                                     <button
                                       type="button"
-                                      disabled={isSaving || !canManage}
+                                      disabled={isSaving || !canManageAttendance}
                                       onClick={() => handleMarkShiftAttendance(emp.id, shift, 'On Leave')}
                                       className={`px-2 py-1 rounded text-xs font-semibold transition-all ${
                                         att?.attendanceStatus === 'On Leave'

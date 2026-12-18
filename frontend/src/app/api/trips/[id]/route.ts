@@ -116,6 +116,16 @@ export async function PATCH(
       );
     }
 
+    const existing = await getMiningTripById(auth.sid, id, true);
+    if (!existing || !existing.trip) {
+      return NextResponse.json(
+        { success: false, error: `Mining trip '${id}' not found.` },
+        { status: 404 }
+      );
+    }
+    const mineScope = await resolveUserMineScope(request);
+    validateDocumentMineOwnership(mineScope, existing.trip.mineSite);
+
     const body = await request.json();
     const updated = await updateMiningTrip(auth.sid, id, body);
 
@@ -125,6 +135,12 @@ export async function PATCH(
       message: body.finalize ? 'Trip reconciled and finalized successfully.' : 'Trip updated successfully.',
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: error.status }
+      );
+    }
     console.error('API /trips/[id] PATCH error:', error?.message || 'Error');
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to update or reconcile trip.' },
@@ -153,9 +169,9 @@ export async function DELETE(
       );
     }
 
-    if (!checkPermission(auth.user, 'trips', 'manage')) {
+    if (auth.user.role !== 'Fleet Manager' && auth.user.role !== 'Administrator') {
       return NextResponse.json(
-        { success: false, error: 'Forbidden: Insufficient permissions to delete trip records.' },
+        { success: false, error: 'Forbidden: Only Fleet Manager or Administrator can delete trip records.' },
         { status: 403 }
       );
     }
@@ -168,6 +184,16 @@ export async function DELETE(
       );
     }
 
+    const existing = await getMiningTripById(auth.sid, id, true);
+    if (!existing || !existing.trip) {
+      return NextResponse.json(
+        { success: false, error: `Mining trip '${id}' not found.` },
+        { status: 404 }
+      );
+    }
+    const mineScope = await resolveUserMineScope(request);
+    validateDocumentMineOwnership(mineScope, existing.trip.mineSite);
+
     const { deleteFrappeDoc } = await import('@/lib/frappe');
     await deleteFrappeDoc('Mining Trip', id, auth.sid);
 
@@ -176,6 +202,12 @@ export async function DELETE(
       message: `Mining trip '${id}' deleted successfully.`,
     });
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: error.status }
+      );
+    }
     console.error('API /trips/[id] DELETE error:', error?.message || 'Error');
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to delete trip record.' },

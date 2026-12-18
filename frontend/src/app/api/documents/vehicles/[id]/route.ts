@@ -75,7 +75,7 @@ export async function GET(
     console.error('Vehicle document GET [id] error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }
@@ -150,7 +150,7 @@ export async function PATCH(
     console.error('Vehicle document PATCH [id] error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }
@@ -188,12 +188,14 @@ export async function DELETE(
       );
     }
 
-    const isTestRecord = Boolean(getRes.message.is_test_record);
-    const isAdmin = auth.user.role === 'Administrator';
+    const isAdmin =
+      auth.user.role === 'Administrator' ||
+      auth.user.roles.includes('Administrator') ||
+      auth.user.roles.includes('System Manager');
 
-    if (!isAdmin && !isTestRecord) {
+    if (!isAdmin) {
       return NextResponse.json(
-        { success: false, error: 'Forbidden: Only administrators can delete genuine documents.' },
+        { success: false, error: 'Forbidden: Only administrators can delete vehicle documents.' },
         { status: 403 }
       );
     }
@@ -214,7 +216,7 @@ export async function DELETE(
     console.error('Vehicle document DELETE [id] error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }

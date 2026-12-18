@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { VehicleProfitabilityTable } from '@/components/finance/VehicleProfitabilityTable';
 import { TripProfitabilityTable } from '@/components/finance/TripProfitabilityTable';
+import { useMine } from '@/context/MineContext';
 import {
   VehicleProfitabilityRecord,
   TripProfitabilityRecord,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 
 export default function ProfitabilityPage() {
+  const { currentMine } = useMine();
   const [activeTab, setActiveTab] = useState<'vehicles' | 'trips' | 'customers' | 'formulas'>('vehicles');
   const [vehicles, setVehicles] = useState<VehicleProfitabilityRecord[]>([]);
   const [trips, setTrips] = useState<TripProfitabilityRecord[]>([]);
@@ -33,11 +35,16 @@ export default function ProfitabilityPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchProfitability = async () => {
+  const fetchProfitability = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/finance/profitability');
+      const params = new URLSearchParams();
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
+      const query = params.toString();
+      const res = await fetch(query ? `/api/finance/profitability?${query}` : '/api/finance/profitability');
       const json = await res.json();
       if (json.success) {
         setVehicles(json.vehicleProfitability || []);
@@ -52,11 +59,11 @@ export default function ProfitabilityPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentMine]);
 
   useEffect(() => {
     fetchProfitability();
-  }, []);
+  }, [fetchProfitability]);
 
   return (
     <AppShell>

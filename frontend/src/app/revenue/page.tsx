@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
+import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -28,6 +29,7 @@ interface RevenueSummary {
 }
 
 function RevenueContent() {
+  const router = useRouter();
   const { hasRole } = useAuth();
   const canCreate = hasRole(['Fleet Manager', 'Sales', 'Administrator']);
   const canViewFinancials = hasRole(['Administrator', 'Accountant', 'Fleet Manager']);
@@ -109,10 +111,7 @@ function RevenueContent() {
             <Button
               variant="primary"
               size="sm"
-              onClick={() => {
-                // Invoice preparation is triggered from Trip Drawer for Delivered trips
-                // Select a trip and click the "Prepare Invoice" action in the drawer
-              }}
+              onClick={() => router.push('/trips?status=Delivered')}
             >
               Prepare Invoice
             </Button>

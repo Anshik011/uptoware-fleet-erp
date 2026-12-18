@@ -38,6 +38,22 @@ function VehiclesTableSection() {
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [allocatingVehicleId, setAllocatingVehicleId] = useState<string | null>(null);
 
+  const statusParam = searchParams.get('status') || 'ALL';
+  const complianceParam = searchParams.get('compliance') || 'ALL';
+  const actionParam = searchParams.get('action');
+
+  useEffect(() => {
+    setSelectedStatus(statusParam);
+  }, [statusParam]);
+
+  useEffect(() => {
+    setSelectedCompliance(complianceParam);
+  }, [complianceParam]);
+
+  useEffect(() => {
+    if (actionParam === 'new') setIsAddModalOpen(true);
+  }, [actionParam]);
+
   const handleDeleteVehicle = async (v: Vehicle) => {
     if (!window.confirm(`Are you sure you want to delete vehicle ${v.licensePlate}? This will permanently remove the vehicle from the registry.`)) {
       return;

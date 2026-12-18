@@ -28,6 +28,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (auth.user.role !== 'Administrator' && auth.user.role !== 'Fleet Manager') {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Only Administrator or Fleet Manager can bulk import records.' },
+        { status: 403 }
+      );
+    }
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
     const doctype = formData.get('doctype') as string | null;
@@ -142,7 +149,7 @@ export async function POST(request: NextRequest) {
     console.error('Error in /api/import/upload:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Internal error while processing file import' },
-      { status: 500 }
+      { status: err?.status || 500 }
     );
   }
 }

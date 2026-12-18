@@ -15,7 +15,7 @@ import { ArrowLeftRight, PlusCircle, RefreshCw, AlertCircle } from 'lucide-react
 export default function StockMovementsPage() {
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
-  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Maintenance Stores User', 'Administrator']);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +39,11 @@ export default function StockMovementsPage() {
   // Load inventory items for item-wise stock balances
   const loadStockItems = useCallback(async () => {
     try {
-      const res = await fetch('/api/inventory/items?limit=100');
+      const params = new URLSearchParams({ limit: '100' });
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
+      const res = await fetch(`/api/inventory/items?${params.toString()}`);
       const json = await res.json();
       if (res.ok && json.success) {
         setStockItems(json.items || []);
@@ -47,7 +51,7 @@ export default function StockMovementsPage() {
     } catch (e) {
       console.warn('Could not load inventory items for stock report:', e);
     }
-  }, []);
+  }, [currentMine]);
 
   useEffect(() => {
     loadStockItems();

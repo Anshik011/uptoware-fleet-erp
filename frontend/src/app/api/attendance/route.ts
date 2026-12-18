@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (!checkPermission(auth.user, 'employees', 'view')) {
+    if (!checkPermission(auth.user, 'attendance', 'view')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to view attendance.' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!checkPermission(auth.user, 'employees', 'manage')) {
+    if (!checkPermission(auth.user, 'attendance', 'manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to mark attendance.' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }
