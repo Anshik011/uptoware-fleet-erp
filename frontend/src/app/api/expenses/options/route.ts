@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getExpenseOptions } from '@/lib/frappe';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
 import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 
 export async function GET(request: NextRequest) {
@@ -10,6 +10,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Session authentication required.' },
         { status: 401 }
+      );
+    }
+
+    if (!checkPermission(auth.user, 'expenses', 'view')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient role permissions.' },
+        { status: 403 }
       );
     }
 
@@ -59,7 +66,7 @@ export async function GET(request: NextRequest) {
     console.error('API /expenses/options GET error:', err?.message || 'Error');
     return NextResponse.json(
       { success: false, error: err?.message || 'Failed to fetch expense options.' },
-      { status: 500 }
+      { status: err?.status || 500 }
     );
   }
 }

@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (!checkPermission(auth.user, 'employees', 'view')) {
+    if (!checkPermission(auth.user, 'attendance', 'view')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to view attendance summary.' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }

@@ -190,7 +190,7 @@ export const PERMISSION_MATRIX: Record<
   },
   suppliers: {
     view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Accountant', 'Administrator'],
-    manage: ['Fleet Manager', 'Accountant', 'Administrator'],
+    manage: ['Fleet Manager', 'Workshop Supervisor', 'Accountant', 'Administrator'],
     full: ['Administrator'],
   },
   purchaseOrders: {
@@ -276,6 +276,16 @@ export const PERMISSION_MATRIX: Record<
   employees: {
     view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Accountant', 'Administrator'],
     manage: ['Fleet Manager', 'Administrator'],
+    full: ['Administrator'],
+  },
+  attendance: {
+    view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Accountant', 'Administrator'],
+    manage: ['Fleet Manager', 'Workshop Supervisor', 'Administrator'],
+    full: ['Administrator'],
+  },
+  leads: {
+    view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Accountant', 'Administrator'],
+    manage: ['Fleet Manager', 'Dispatcher', 'Administrator'],
     full: ['Administrator'],
   },
 };

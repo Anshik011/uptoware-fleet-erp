@@ -15,6 +15,13 @@ export async function GET(
       );
     }
 
+    if (!checkPermission(auth.user, 'revenue', 'view') && !checkPermission(auth.user, 'inventory', 'view')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient permissions to view sales invoice.' },
+        { status: 403 }
+      );
+    }
+
     const { id } = await params;
     if (!id) {
       return NextResponse.json({ success: false, error: 'Sales invoice ID required.' }, { status: 400 });
@@ -30,7 +37,7 @@ export async function GET(
     console.error('API /sales/[id] GET error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch sales invoice.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }
@@ -139,7 +146,7 @@ export async function PATCH(
     console.error('API /sales/[id] PATCH error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to process sales invoice action.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }

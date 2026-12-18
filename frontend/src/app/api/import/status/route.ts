@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
 import { frappeFetch } from '@/lib/frappe';
 
 export async function GET(request: NextRequest) {
@@ -9,6 +9,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Session required.' },
         { status: 401 }
+      );
+    }
+
+    if (!checkPermission(auth.user, 'settings', 'view')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient permissions to view import status.' },
+        { status: 403 }
       );
     }
 
@@ -104,7 +111,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in /api/import/status:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Internal error while checking import status' },
-      { status: 500 }
+      { status: err?.status || 500 }
     );
   }
 }

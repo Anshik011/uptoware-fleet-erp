@@ -153,7 +153,7 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         );
       }
-      if (role === 'Workshop Supervisor' && !['Vehicle Breakdown', 'Fuel Log'].includes(doctype)) {
+      if (role === 'Workshop Supervisor' && !['Vehicle Breakdown'].includes(doctype)) {
         return NextResponse.json(
           {
             success: false,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
 import fs from 'fs';
 import path from 'path';
 
@@ -109,6 +109,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (!checkPermission(auth.user, 'settings', 'view')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient permissions to download import templates.' },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const format = searchParams.get('format') || 'excel';
     const doctype = searchParams.get('doctype') || 'Vehicle';
@@ -171,7 +178,7 @@ export async function GET(request: NextRequest) {
     console.error('Error in /api/import/template:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Internal server error while generating template' },
-      { status: 500 }
+      { status: err?.status || 500 }
     );
   }
 }

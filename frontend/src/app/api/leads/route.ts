@@ -18,6 +18,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (!checkPermission(auth.user, 'leads', 'view')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient permissions to view haulage leads.' },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     const { searchParams } = request.nextUrl;
     const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
 
@@ -71,7 +78,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!checkPermission(auth.user, 'trips', 'manage')) {
+    if (!checkPermission(auth.user, 'leads', 'manage')) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Insufficient permissions to create haulage leads.' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }

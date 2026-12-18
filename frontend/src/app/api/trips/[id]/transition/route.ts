@@ -85,6 +85,26 @@ export async function POST(
 
     const trimmedAction = action.trim();
 
+    // Enforce role-level workflow boundaries
+    if (trimmedAction === 'Confirm Weighbridge' && !checkPermission(auth.user, 'weighbridge', 'manage')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Insufficient permissions to confirm weighbridge.' },
+        { status: 403 }
+      );
+    }
+
+    if (
+      trimmedAction === 'Approve' &&
+      auth.user.role !== 'Fleet Manager' &&
+      auth.user.role !== 'Dispatcher' &&
+      auth.user.role !== 'Administrator'
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Only Fleet Manager, Dispatcher, or Administrator can approve trips.' },
+        { status: 403 }
+      );
+    }
+
     // Specific input validations
     if (trimmedAction === 'Cancel') {
       if (!cancellationReason || typeof cancellationReason !== 'string' || !cancellationReason.trim()) {
