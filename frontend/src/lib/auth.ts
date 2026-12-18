@@ -194,8 +194,8 @@ export const PERMISSION_MATRIX: Record<
     full: ['Administrator'],
   },
   purchaseOrders: {
-    view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Accountant', 'Administrator'],
-    manage: ['Fleet Manager', 'Accountant', 'Administrator'],
+    view: ['Fleet Manager', 'Dispatcher', 'Workshop Supervisor', 'Maintenance Stores User', 'Accountant', 'Administrator'],
+    manage: ['Fleet Manager', 'Workshop Supervisor', 'Maintenance Stores User', 'Accountant', 'Administrator'],
     full: ['Administrator'],
   },
   expenses: {

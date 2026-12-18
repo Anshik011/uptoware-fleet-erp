@@ -72,6 +72,8 @@ function PurchasesContent() {
   useEffect(() => {
     if (viewParam === 'report') {
       setViewMode('report');
+    } else {
+      setViewMode('home');
     }
   }, [viewParam]);
 
