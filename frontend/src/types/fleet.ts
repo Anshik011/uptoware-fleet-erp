@@ -1181,6 +1181,7 @@ export type ApprovalDocType =
   | 'Vehicle Breakdown'
   | 'Operational Expense'
   | 'Purchase Order'
+  | 'Sales Invoice'
   | 'Vehicle Insurance Policy';
 
 export interface ApprovalItem {

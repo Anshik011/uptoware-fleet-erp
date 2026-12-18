@@ -16,6 +16,7 @@ import { FinancialSummaryCard } from '@/components/dashboard/FinancialSummaryCar
 import { RecentTripsTable } from '@/components/dashboard/RecentTripsTable';
 import { AlertsList } from '@/components/dashboard/AlertsList';
 import { QuickActions } from '@/components/dashboard/QuickActions';
+import { SitePendingApprovals } from '@/components/dashboard/SitePendingApprovals';
 import { DashboardSummary } from '@/types/fleet';
 import { formatCurrency, formatNumber } from '@/config/branding';
 import { toLocalDateString } from '@/lib/datetime';
@@ -522,6 +523,14 @@ export default function FleetDashboardPage() {
             </div>
           </section>
         )}
+
+        {/* Site-Wise Pending Verifications & Direct Approvals */}
+        <SitePendingApprovals
+          onActionComplete={() => {
+            fetchDashboardData();
+            fetchReportMetrics();
+          }}
+        />
 
         {/* Global Error Banner when request fails and no cached data exists */}
         {error && !data && (

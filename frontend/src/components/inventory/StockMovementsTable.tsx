@@ -19,6 +19,7 @@ interface StockMovementsTableProps {
   onFromDateChange?: (d: string) => void;
   toDate?: string;
   onToDateChange?: (d: string) => void;
+  onViewPart?: (item: any) => void;
 }
 
 export function StockMovementsTable({
@@ -36,6 +37,7 @@ export function StockMovementsTable({
   onFromDateChange,
   toDate = '',
   onToDateChange,
+  onViewPart,
 }: StockMovementsTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
@@ -191,6 +193,7 @@ export function StockMovementsTable({
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
+                        onClick={() => onViewPart?.(item)}
                         className="inline-flex items-center px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded transition-colors"
                         title="View stock details"
                       >

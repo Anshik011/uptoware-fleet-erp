@@ -6030,6 +6030,21 @@ export async function createPurchaseOrder(
 ): Promise<PurchaseOrder> {
   const todayStr = toLocalDateString();
 
+  let resolvedMineSite = input.mineSite || null;
+  if (!resolvedMineSite && input.vehicle) {
+    try {
+      const vehRes = await frappeFetch<{ data?: { custom_mine_site?: string } }>(
+        `/api/resource/Vehicle/${encodeURIComponent(input.vehicle)}?fields=${encodeURIComponent(JSON.stringify(['custom_mine_site']))}`,
+        { sessionCookie }
+      );
+      if (vehRes.data?.custom_mine_site) {
+        resolvedMineSite = vehRes.data.custom_mine_site;
+      }
+    } catch {
+      // ignore fallback lookup failure
+    }
+  }
+
   const isServiceOrder = (input.procurementType || '').toLowerCase().includes('service');
   const payload: any = {
     doctype: 'Purchase Order',
@@ -6040,7 +6055,7 @@ export async function createPurchaseOrder(
     custom_procurement_type: input.procurementType || 'Spare Parts Replenishment',
     custom_vehicle: input.vehicle || null,
     custom_vehicle_breakdown: input.vehicleBreakdown || null,
-    custom_mine_site: input.mineSite || null,
+    custom_mine_site: resolvedMineSite,
     custom_is_test_record: input.isTestRecord ? 1 : 0,
     items: input.items.map((i) => ({
       item_code: i.itemCode,
@@ -8608,6 +8623,21 @@ export async function getPendingApprovals(
     user.role === 'Fleet Manager' ||
     user.role === 'Accountant';
 
+  const vehicleMineMap = new Map<string, string>();
+  try {
+    const vRes = await frappeFetch<{ data?: Array<{ name: string; custom_mine_site?: string }> }>(
+      `/api/resource/Vehicle?fields=${encodeURIComponent(JSON.stringify(['name', 'custom_mine_site']))}&limit_page_length=250`,
+      { sessionCookie }
+    );
+    for (const v of vRes.data || []) {
+      if (v.name && v.custom_mine_site) {
+        vehicleMineMap.set(v.name, v.custom_mine_site);
+      }
+    }
+  } catch {
+    // non-fatal fallback map
+  }
+
   // 1. Mining Trips (Weighbridge Confirmed, Dispatched, or Draft)
   if (canViewTrips) {
     try {
@@ -8677,6 +8707,9 @@ export async function getPendingApprovals(
         'workflow_state',
         'vehicle',
         'driver',
+        'mine_site',
+        'fuel_station',
+        'remarks',
         'quantity_litres',
         'rate_per_litre',
         'total_fuel_cost',
@@ -8694,16 +8727,25 @@ export async function getPendingApprovals(
           fuelFields
         )}&filters=${encodeURIComponent(
           JSON.stringify(fuelFilters)
-        )}&limit_page_length=25&order_by=creation%20desc`,
+        )}&limit_page_length=50&order_by=creation%20desc`,
         { sessionCookie }
       );
 
       for (const f of fuelRes.data || []) {
         const isOwner = f.owner === user.email || f.owner === user.email.split('@')[0];
+        const remUpper = String(f.remarks || '').toUpperCase();
+        const stationUpper = String(f.fuel_station || '').toUpperCase();
+        const isFuelPurchase =
+          remUpper.includes('[TYPE:PURCHASE]') ||
+          remUpper.includes('PURCHASE') ||
+          stationUpper.includes('PURCHASE') ||
+          stationUpper.includes('INWARD');
         items.push({
           id: String(f.name),
           doctype: 'Fuel Log',
-          title: `Fuel Dispensation (${f.quantity_litres || 0} L · ${f.vehicle})`,
+          title: isFuelPurchase
+            ? `Fuel Purchase (${f.quantity_litres || 0} L · ${f.vehicle})`
+            : `Fuel Sale / Dispensation (${f.quantity_litres || 0} L · ${f.vehicle})`,
           submitter: f.owner || 'Operator',
           submissionDate: f.fuel_date || f.creation,
           currentState: 'Draft',
@@ -8711,6 +8753,7 @@ export async function getPendingApprovals(
           allowedActions: ['Approve', 'Reject'],
           vehicle: f.vehicle,
           driver: f.driver,
+          mineSite: f.mine_site || vehicleMineMap.get(f.vehicle) || undefined,
           amount: Number(f.total_fuel_cost) || 0,
           quantity: Number(f.quantity_litres) || 0,
           urgency: 'High',
@@ -8718,8 +8761,9 @@ export async function getPendingApprovals(
             fuelLiters: f.quantity_litres,
             fuelRate: f.rate_per_litre,
             fuelSource: f.fuel_source,
+            fuelType: isFuelPurchase ? 'Fuel Purchase' : 'Fuel Sale',
           },
-          canSelfApprove: !isOwner,
+          canSelfApprove: user.role === 'Administrator' || !isOwner,
           isCurrentUserOwner: isOwner,
         });
       }
@@ -8737,6 +8781,7 @@ export async function getPendingApprovals(
         'repair_status',
         'vehicle',
         'driver',
+        'mine_site',
         'breakdown_type',
         'severity',
         'breakdown_datetime',
@@ -8773,6 +8818,7 @@ export async function getPendingApprovals(
           allowedActions: state === 'Reported' ? ['Approve', 'Reject'] : ['Close Breakdown'],
           vehicle: b.vehicle,
           driver: b.driver,
+          mineSite: b.mine_site || vehicleMineMap.get(b.vehicle) || undefined,
           urgency: (b.severity as any) || 'High',
           details: {
             breakdownType: b.breakdown_type,
@@ -8856,6 +8902,9 @@ export async function getPendingApprovals(
         'grand_total',
         'status',
         'docstatus',
+        'custom_mine_site',
+        'custom_procurement_type',
+        'custom_vehicle',
         'owner',
         'creation',
         'transaction_date',
@@ -8868,30 +8917,91 @@ export async function getPendingApprovals(
           poFields
         )}&filters=${encodeURIComponent(
           JSON.stringify(poFilters)
-        )}&limit_page_length=25&order_by=creation%20desc`,
+        )}&limit_page_length=50&order_by=creation%20desc`,
         { sessionCookie }
       );
 
       for (const p of poRes.data || []) {
         const isOwner = p.owner === user.email || p.owner === user.email.split('@')[0];
+        const isService =
+          String(p.custom_procurement_type || '').toLowerCase().includes('service') ||
+          String(p.name || '').includes('/SVO/');
         items.push({
           id: p.name,
           doctype: 'Purchase Order',
-          title: `Purchase Order - ${p.supplier} (₹${Number(p.grand_total || 0).toLocaleString('en-IN')})`,
+          title: isService
+            ? `Service Order - ${p.supplier} (₹${Number(p.grand_total || 0).toLocaleString('en-IN')})`
+            : `Parts Purchase - ${p.supplier} (₹${Number(p.grand_total || 0).toLocaleString('en-IN')})`,
           submitter: p.owner || 'Buyer',
           submissionDate: p.transaction_date || p.creation,
           currentState: 'Draft',
           targetState: 'Submitted',
           allowedActions: ['Approve', 'Reject'],
+          vehicle: p.custom_vehicle || undefined,
+          mineSite: p.custom_mine_site || (p.custom_vehicle ? vehicleMineMap.get(p.custom_vehicle) : undefined),
           amount: Number(p.grand_total) || 0,
           urgency: 'Medium',
-          details: { supplier: p.supplier, grandTotal: p.grand_total },
-          canSelfApprove: !isOwner,
+          details: {
+            supplier: p.supplier,
+            grandTotal: p.grand_total,
+            procurementType: p.custom_procurement_type || (isService ? 'Service Order' : 'Spare Parts Replenishment'),
+          },
+          canSelfApprove: user.role === 'Administrator' || !isOwner,
           isCurrentUserOwner: isOwner,
         });
       }
     } catch (e) {
       console.error('Error fetching pending Purchase Orders:', e);
+    }
+
+    // 5b. Spare Parts Sales Invoices (Draft docstatus=0)
+    try {
+      const siFields = JSON.stringify([
+        'name',
+        'customer',
+        'posting_date',
+        'grand_total',
+        'status',
+        'docstatus',
+        'custom_vehicle',
+        'custom_mine_site',
+        'owner',
+        'creation',
+      ]);
+      const siFilters: any[] = [['docstatus', '=', 0]];
+      if (!includeTest) siFilters.push(['custom_is_test_record', 'in', [0, null]]);
+
+      const siRes = await frappeFetch<{ data?: any[] }>(
+        `/api/resource/Sales%20Invoice?fields=${encodeURIComponent(
+          siFields
+        )}&filters=${encodeURIComponent(
+          JSON.stringify(siFilters)
+        )}&limit_page_length=50&order_by=creation%20desc`,
+        { sessionCookie }
+      );
+
+      for (const si of siRes.data || []) {
+        const isOwner = si.owner === user.email || si.owner === user.email.split('@')[0];
+        items.push({
+          id: si.name,
+          doctype: 'Sales Invoice',
+          title: `Spare Parts Sale - ${si.custom_vehicle || si.customer} (₹${Number(si.grand_total || 0).toLocaleString('en-IN')})`,
+          submitter: si.owner || 'Workshop',
+          submissionDate: si.posting_date || si.creation,
+          currentState: 'Draft',
+          targetState: 'Submitted',
+          allowedActions: ['Approve', 'Reject'],
+          vehicle: si.custom_vehicle || undefined,
+          mineSite: si.custom_mine_site || (si.custom_vehicle ? vehicleMineMap.get(si.custom_vehicle) : undefined),
+          amount: Number(si.grand_total) || 0,
+          urgency: 'Medium',
+          details: { customer: si.customer, grandTotal: si.grand_total },
+          canSelfApprove: user.role === 'Administrator' || !isOwner,
+          isCurrentUserOwner: isOwner,
+        });
+      }
+    } catch (e) {
+      console.error('Error fetching pending Sales Invoices:', e);
     }
   }
 
@@ -9163,7 +9273,7 @@ export async function executeApprovalAction(
       action as ExpenseWorkflowAction,
       { rejectionReason }
     );
-  } else if (doctype === 'Purchase Order') {
+  } else if (doctype === 'Purchase Order' || doctype === 'Sales Invoice') {
     if (action === 'Approve' || action === 'Submit') {
       const putRes = await frappeFetch<{ data?: any }>(endpoint, {
         method: 'PUT',

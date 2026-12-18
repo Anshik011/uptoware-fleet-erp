@@ -26,6 +26,7 @@ interface PurchaseOrdersTableProps {
   onFromDateChange?: (d: string) => void;
   toDate?: string;
   onToDateChange?: (d: string) => void;
+  isServiceView?: boolean;
 }
 
 export function PurchaseOrdersTable({
@@ -50,6 +51,7 @@ export function PurchaseOrdersTable({
   onFromDateChange,
   toDate = '',
   onToDateChange,
+  isServiceView = false,
 }: PurchaseOrdersTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
@@ -217,7 +219,7 @@ export function PurchaseOrdersTable({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Purchase Home
+                {isServiceView ? 'Service Home' : 'Purchase Home'}
               </button>
               <button
                 type="button"
@@ -228,7 +230,7 @@ export function PurchaseOrdersTable({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Purchase Report
+                {isServiceView ? 'Service Report' : 'Purchase Report'}
               </button>
             </div>
           )}

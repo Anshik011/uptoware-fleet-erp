@@ -108,6 +108,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, body.mineSite);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+      }
+      throw err;
+    }
+
+    if (!body.mineSite && mineFilter.filterType === 'single') {
+      body.mineSite = mineFilter.targetMine;
+    }
+
     const order = await createPurchaseOrder(auth.sid, body);
 
     return NextResponse.json(

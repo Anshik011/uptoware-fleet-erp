@@ -7,6 +7,7 @@ import { useMine } from '@/context/MineContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { StockMovementsTable } from '@/components/inventory/StockMovementsTable';
+import { PartTransactionsModal } from '@/components/inventory/PartTransactionsModal';
 import { AddStockEntryModal, WarehouseOption, ItemOption, VehicleOption, BreakdownOption } from '@/components/inventory/AddStockEntryModal';
 import { Button } from '@/components/ui/Button';
 import { ArrowLeftRight, PlusCircle, RefreshCw, AlertCircle } from 'lucide-react';
@@ -33,6 +34,7 @@ export default function StockMovementsPage() {
   const [stockItems, setStockItems] = useState<any[]>([]);
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [viewingPart, setViewingPart] = useState<any | null>(null);
 
   // Load inventory items for item-wise stock balances
   const loadStockItems = useCallback(async () => {
@@ -180,6 +182,13 @@ export default function StockMovementsPage() {
           onFromDateChange={setFromDate}
           toDate={toDate}
           onToDateChange={setToDate}
+          onViewPart={(item) => setViewingPart(item)}
+        />
+
+        {/* Part Transaction History Modal */}
+        <PartTransactionsModal
+          item={viewingPart}
+          onClose={() => setViewingPart(null)}
         />
 
         {/* Add Stock Entry Modal */}

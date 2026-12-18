@@ -20,12 +20,20 @@ function PurchasesContent() {
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
   const canManage = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
+  const canCreate = hasRole([
+    'Fleet Manager',
+    'Workshop Supervisor',
+    'Maintenance Stores User',
+    'Accountant',
+    'Administrator',
+  ]);
   const canReceive = hasRole(['Workshop Supervisor', 'Fleet Manager', 'Administrator']);
 
   const actionParam = searchParams.get('action');
   const breakdownParam = searchParams.get('breakdown');
   const vehicleParam = searchParams.get('vehicle');
   const typeParam = searchParams.get('type');
+  const isServiceView = typeParam === 'service';
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,14 +123,34 @@ function PurchasesContent() {
         throw new Error(json.error || 'Failed to load purchase orders');
       }
 
-      setOrders(json.orders || []);
-      if (json.metrics) setMetrics(json.metrics);
+      const allOrders: PurchaseOrder[] = json.orders || [];
+      const scopedOrders = allOrders.filter((o) => {
+        const isSvc =
+          (o.procurementType || '').toLowerCase().includes('service') ||
+          o.name.includes('/SVO/');
+        return isServiceView ? isSvc : !isSvc;
+      });
+      setOrders(scopedOrders);
+      const totalSpend = scopedOrders.reduce((s, o) => s + (o.grandTotal || 0), 0);
+      const openOrdersCount = scopedOrders.filter(
+        (o) => o.docstatus === 0 || o.status === 'Draft' || o.status === 'To Receive and Bill'
+      ).length;
+      const pendingReceiptsCount = scopedOrders.filter(
+        (o) => o.status === 'To Receive and Bill' || o.status === 'To Receive'
+      ).length;
+      setMetrics({
+        totalSpend,
+        openOrdersCount,
+        pendingReceiptsCount,
+        outstandingPayables: json.metrics?.outstandingPayables || 0,
+        activeSuppliersCount: json.metrics?.activeSuppliersCount || 0,
+      });
     } catch (err: any) {
       setError(err.message || 'Error communicating with procurement server');
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, selectedStatus, selectedSupplier, currentMine]);
+  }, [searchQuery, selectedStatus, selectedSupplier, currentMine, isServiceView]);
 
   useEffect(() => {
     loadOrders();
@@ -207,10 +235,12 @@ function PurchasesContent() {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                Purchase Orders & Procurement
+                {isServiceView ? 'Services & Workshop Orders' : 'Purchase Orders & Procurement'}
               </h1>
               <p className="text-sm text-slate-500">
-                Procurement lifecycle, approval gating, and goods receipt tracking
+                {isServiceView
+                  ? 'External workshop service orders, repair entries, and approval tracking'
+                  : 'Procurement lifecycle, approval gating, and goods receipt tracking'}
               </p>
             </div>
           </div>
@@ -227,7 +257,7 @@ function PurchasesContent() {
               <span>Refresh</span>
             </Button>
 
-            {canManage && (
+            {canCreate && (
               <Button
                 variant="primary"
                 size="sm"
@@ -235,7 +265,7 @@ function PurchasesContent() {
                 className="flex items-center space-x-1.5 shadow-sm"
               >
                 <PlusCircle className="w-4 h-4" />
-                <span>Create Purchase Order</span>
+                <span>{isServiceView ? 'Create Service Order' : 'Create Purchase Order'}</span>
               </Button>
             )}
           </div>
@@ -286,6 +316,7 @@ function PurchasesContent() {
           onFromDateChange={setFromDate}
           toDate={toDate}
           onToDateChange={setToDate}
+          isServiceView={isServiceView}
         />
 
         {/* Create PO Modal */}

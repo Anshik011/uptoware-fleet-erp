@@ -25,6 +25,7 @@ import { SparePartDrawer } from '@/components/inventory/SparePartDrawer';
 import { formatVehicleDisplay } from '@/lib/displayFormatters';
 import { compressFileForUpload } from '@/lib/fileCompression';
 import { SignaturePadModal } from './SignaturePadModal';
+import { useMine } from '@/context/MineContext';
 
 interface CreatePurchaseOrderModalProps {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export function CreatePurchaseOrderModal({
   initialType,
 }: CreatePurchaseOrderModalProps) {
   const todayStr = toLocalDateString();
+  const { currentMine } = useMine();
 
   const [localSuppliers, setLocalSuppliers] = useState(suppliers);
   const [localItems, setLocalItems] = useState(items);
@@ -364,6 +366,14 @@ export function CreatePurchaseOrderModal({
 
     setIsSubmitting(true);
     try {
+      const selectedVehObj = localVehicles.find(
+        (v) => v.id === selectedVehicle || v.licensePlate === selectedVehicle
+      ) as { customMineSite?: string } | undefined;
+      const resolvedMineSite =
+        currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+          ? currentMine
+          : selectedVehObj?.customMineSite || undefined;
+
       const payload: CreatePurchaseOrderInput = {
         supplier,
         transactionDate,
@@ -371,6 +381,7 @@ export function CreatePurchaseOrderModal({
         procurementType,
         vehicle: selectedVehicle || undefined,
         vehicleBreakdown: selectedBreakdown || undefined,
+        mineSite: resolvedMineSite,
         evidenceMediaUrl: evidenceMediaUrl || undefined,
         workshopSignature: workshopSign || undefined,
         mechanicalSignature: mechanicalSign || undefined,

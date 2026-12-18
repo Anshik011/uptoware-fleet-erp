@@ -10,6 +10,7 @@ const VALID_DOCTYPES: ApprovalDocType[] = [
   'Vehicle Breakdown',
   'Operational Expense',
   'Purchase Order',
+  'Sales Invoice',
   'Vehicle Insurance Policy',
 ];
 
