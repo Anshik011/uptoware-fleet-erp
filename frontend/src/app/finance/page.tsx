@@ -27,7 +27,11 @@ export default function FinanceDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
 
   const fetchKpis = useCallback(async () => {
     setLoading(true);
@@ -102,7 +106,9 @@ export default function FinanceDashboardPage() {
                 Reporting Fiscal Period:
               </span>
               <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md">
-                {`CY ${currentYear} (Jan 1, ${currentYear} – Dec 31, ${currentYear})`}
+                {currentYear
+                  ? `CY ${currentYear} (Jan 1, ${currentYear} – Dec 31, ${currentYear})`
+                  : 'Current Fiscal Year'}
               </span>
             </div>
             <div className="text-xs text-slate-400">
