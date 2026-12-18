@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
+import { useRouter } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -31,6 +32,7 @@ interface CollectionsSummary {
 }
 
 function CollectionsContent() {
+  const router = useRouter();
   const { hasRole } = useAuth();
   const canCreate = hasRole(['Fleet Manager', 'Sales', 'Administrator']);
   const canViewFinancials = hasRole(['Administrator', 'Accountant', 'Fleet Manager']);
@@ -112,10 +114,7 @@ function CollectionsContent() {
               variant="primary"
               size="sm"
               icon={PlusCircle}
-              onClick={() => {
-                // Open payment recording modal
-                // Future: implement payment recording form
-              }}
+              onClick={() => router.push('/revenue')}
             >
               Record Payment
             </Button>

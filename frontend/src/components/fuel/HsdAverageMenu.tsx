@@ -57,8 +57,10 @@ export function HsdAverageMenu() {
   const [calculationMode, setCalculationMode] = useState<'TRIP_WISE' | 'KM_WISE'>('TRIP_WISE');
 
   // Filters & Selected State
-  const [vehicles, setVehicles] = useState<Array<{ id: string; licensePlate: string }>>([]);
+  const [vehicles, setVehicles] = useState<Array<{ id: string; licensePlate: string; mineSite?: string; lastOdometer?: number }>>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<string>('');
+  const [latestOdometer, setLatestOdometer] = useState<number>(0);
+  const [latestRatePerLitre, setLatestRatePerLitre] = useState<number>(94.98);
   const [fillingDate, setFillingDate] = useState<string>(toLocalDateString());
   const [fillingShift, setFillingShift] = useState<string>('Shift A');
   const [fuelFilledLitres, setFuelFilledLitres] = useState<number>(0);
@@ -184,6 +186,8 @@ export function HsdAverageMenu() {
           const list = vJson.data.map((v: any) => ({
             id: v.id || v.licensePlate || v.name,
             licensePlate: v.licensePlate || v.name,
+            mineSite: v.mineSite || v.mine_site || undefined,
+            lastOdometer: Number(v.lastOdometer || v.last_odometer || 0) || 0,
           }));
           if (list.length > 0) {
             list.sort((a: any, b: any) =>
@@ -287,13 +291,15 @@ export function HsdAverageMenu() {
         if (latest.quantityLitres) setFuelFilledLitres(Number(latest.quantityLitres));
         if (latest.fuelDate) setFillingDate(latest.fuelDate);
         if (latest.isFullTank !== undefined) setIsFullTank(Boolean(latest.isFullTank));
+        if (latest.odometerReading) setLatestOdometer(Number(latest.odometerReading));
+        if (latest.ratePerLitre) setLatestRatePerLitre(Number(latest.ratePerLitre));
       }
     } catch (err) {
       console.warn('Failed to auto-sync trips/fuel:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [selectedVehicle]);
+  }, [selectedVehicle, currentMine]);
 
   // Auto-sync when selectedVehicle changes
   useEffect(() => {
@@ -305,6 +311,15 @@ export function HsdAverageMenu() {
   const saveHsdLogToLedger = async () => {
     try {
       setIsLoading(true);
+      const selectedVehObj = vehicles.find(
+        (v) => v.licensePlate === selectedVehicle || v.id === selectedVehicle
+      );
+      const resolvedMineSite =
+        selectedVehObj?.mineSite ||
+        (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : undefined);
+      const resolvedOdometer = latestOdometer || selectedVehObj?.lastOdometer || 0;
+      const resolvedRate = latestRatePerLitre || 94.98;
+
       const res = await fetch('/api/fuel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -312,12 +327,12 @@ export function HsdAverageMenu() {
           vehicle: selectedVehicle,
           fuelDate: fillingDate,
           fuelSource: 'Site Bowser',
-          odometerReading: 12500,
+          odometerReading: resolvedOdometer,
           quantityLitres: fuelFilledLitres,
-          ratePerLitre: 94.98,
-          totalCost: fuelFilledLitres * 94.98,
+          ratePerLitre: resolvedRate,
+          totalCost: fuelFilledLitres * resolvedRate,
           isFullTank: isFullTank,
-          mineSite: 'JBR Eastern — Talcher Site',
+          ...(resolvedMineSite ? { mineSite: resolvedMineSite } : {}),
           paymentMethod: 'Company Card',
           remarks: `Auto-recorded from HSD Average Menu calculation (${fillingShift})`,
         }),

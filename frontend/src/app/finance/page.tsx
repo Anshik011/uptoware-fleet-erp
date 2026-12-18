@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PageContainer } from '@/components/ui/PageContainer';
 import { FinancialKpiCards } from '@/components/finance/FinancialKpiCards';
 import { FinancialKpis } from '@/lib/frappe';
+import { useMine } from '@/context/MineContext';
 import { formatCurrency } from '@/config/branding';
 import { formatVehicleDisplay } from '@/lib/displayFormatters';
 import Link from 'next/link';
@@ -21,15 +22,23 @@ import {
 } from 'lucide-react';
 
 export default function FinanceDashboardPage() {
+  const { currentMine } = useMine();
   const [kpis, setKpis] = useState<FinancialKpis | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchKpis = async () => {
+  const currentYear = new Date().getFullYear();
+
+  const fetchKpis = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/finance/dashboard');
+      const params = new URLSearchParams();
+      if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+        params.set('mine_site', currentMine);
+      }
+      const query = params.toString();
+      const res = await fetch(query ? `/api/finance/dashboard?${query}` : '/api/finance/dashboard');
       const json = await res.json();
       if (json.success && json.data) {
         setKpis(json.data);
@@ -41,11 +50,11 @@ export default function FinanceDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentMine]);
 
   useEffect(() => {
     fetchKpis();
-  }, []);
+  }, [fetchKpis]);
 
   return (
     <AppShell>
@@ -93,7 +102,7 @@ export default function FinanceDashboardPage() {
                 Reporting Fiscal Period:
               </span>
               <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md">
-                CY 2026 (Jan 1, 2026 – Dec 31, 2026)
+                {`CY ${currentYear} (Jan 1, ${currentYear} – Dec 31, ${currentYear})`}
               </span>
             </div>
             <div className="text-xs text-slate-400">

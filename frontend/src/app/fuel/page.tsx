@@ -53,7 +53,9 @@ function FuelPageContent() {
 
   useEffect(() => {
     if (paramTab === 'purchase' || paramTab === 'ledger' || paramTab === 'average' || paramTab === 'sale') {
-      setActiveTab(paramTab as any);
+      setActiveTab(paramTab);
+    } else {
+      setActiveTab('sale');
     }
   }, [paramTab]);
 
@@ -92,7 +94,12 @@ function FuelPageContent() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const res = await fetch('/api/fuel/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const query = params.toString();
+        const res = await fetch(query ? `/api/fuel/options?${query}` : '/api/fuel/options');
         const json = await res.json();
         if (res.ok && json.success && json.data) {
           setVehicles(json.data.vehicles || []);
@@ -104,7 +111,7 @@ function FuelPageContent() {
       }
     }
     loadOptions();
-  }, []);
+  }, [currentMine]);
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 

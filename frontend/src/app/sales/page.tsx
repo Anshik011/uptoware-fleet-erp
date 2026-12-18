@@ -71,9 +71,12 @@ function SalesContent() {
   const { currentMine, allowedMines, isAllMines, isSingleMine, mineOptions } = useMine();
 
   const tabParam = searchParams.get('tab') as 'home' | 'report' | null;
+  const viewParam = searchParams.get('view') as 'home' | 'report' | null;
   const actionParam = searchParams.get('action');
 
-  const [activeTab, setActiveTab] = useState<'home' | 'report'>(tabParam || 'home');
+  const [activeTab, setActiveTab] = useState<'home' | 'report'>(
+    tabParam === 'report' || viewParam === 'report' ? 'report' : 'home'
+  );
   const [sales, setSales] = useState<PartSaleRecord[]>([]);
   const [items, setItems] = useState<ItemOption[]>([]);
   const [vehicles, setVehicles] = useState<VehicleOption[]>([]);
@@ -116,8 +119,12 @@ function SalesContent() {
   };
 
   useEffect(() => {
-    if (tabParam) setActiveTab(tabParam);
-  }, [tabParam]);
+    if (tabParam === 'report' || viewParam === 'report') {
+      setActiveTab('report');
+    } else {
+      setActiveTab('home');
+    }
+  }, [tabParam, viewParam]);
 
   useEffect(() => {
     if (actionParam === 'new') setIsModalOpen(true);

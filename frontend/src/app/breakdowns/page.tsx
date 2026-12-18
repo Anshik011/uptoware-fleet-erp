@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { VehicleBreakdown, BreakdownMetrics } from '@/types/fleet';
 import { useAuth } from '@/context/AuthContext';
 import { useMine } from '@/context/MineContext';
@@ -14,12 +15,14 @@ import { BreakdownDrawer } from '@/components/breakdowns/BreakdownDrawer';
 import { BreakdownWorkflowModal } from '@/components/breakdowns/BreakdownWorkflowModal';
 import { VehicleBreakdownTracker } from '@/components/breakdowns/VehicleBreakdownTracker';
 import { Button } from '@/components/ui/Button';
-import { Wrench, PlusCircle, RefreshCw, AlertCircle } from 'lucide-react';
+import { Wrench, PlusCircle, RefreshCw, AlertCircle, Loader2 } from 'lucide-react';
 
-export default function BreakdownsPage() {
+function BreakdownsPageContent() {
+  const searchParams = useSearchParams();
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
-  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Maintenance Stores User', 'Administrator']);
+  const actionParam = searchParams.get('action');
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export default function BreakdownsPage() {
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
   // Modals & Drawers
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(actionParam === 'new');
   const [selectedBreakdownId, setSelectedBreakdownId] = useState<string | null>(null);
   const [trackedBreakdown, setTrackedBreakdown] = useState<VehicleBreakdown | null>(null);
   const [workflowModalState, setWorkflowModalState] = useState<{
@@ -53,11 +56,20 @@ export default function BreakdownsPage() {
     defaultAction?: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (actionParam === 'new') setIsAddModalOpen(true);
+  }, [actionParam]);
+
   // Load filter options
   useEffect(() => {
     async function loadOptions() {
       try {
-        const res = await fetch('/api/breakdowns/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const query = params.toString();
+        const res = await fetch(query ? `/api/breakdowns/options?${query}` : '/api/breakdowns/options');
         const json = await res.json();
         if (res.ok && json.success) {
           if (json.vehicles) setVehicles(json.vehicles);
@@ -69,7 +81,7 @@ export default function BreakdownsPage() {
       }
     }
     loadOptions();
-  }, []);
+  }, [currentMine]);
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 
@@ -252,6 +264,25 @@ export default function BreakdownsPage() {
         )}
       </PageContainer>
     </AppShell>
+  );
+}
+
+export default function BreakdownsPage() {
+  return (
+    <Suspense
+      fallback={
+        <AppShell>
+          <PageContainer>
+            <div className="flex items-center justify-center py-24 text-slate-500 gap-2">
+              <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+              <span className="text-sm font-medium">Loading breakdowns...</span>
+            </div>
+          </PageContainer>
+        </AppShell>
+      }
+    >
+      <BreakdownsPageContent />
+    </Suspense>
   );
 }
 

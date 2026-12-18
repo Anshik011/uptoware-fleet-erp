@@ -18,7 +18,7 @@ import { Scale, RefreshCw, AlertCircle } from 'lucide-react';
 export default function WeighbridgePage() {
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
-  const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Dispatcher', 'Reconcile Incharge User', 'Administrator']);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

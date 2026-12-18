@@ -21,7 +21,7 @@ function MaintenancePageContent() {
   const searchParams = useSearchParams();
   const { hasRole } = useAuth();
   const { currentMine } = useMine();
-  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Workshop Supervisor', 'Maintenance Stores User', 'Administrator']);
 
   const statusParam = searchParams.get('status') || 'ALL';
   const actionParam = searchParams.get('action');
@@ -59,6 +59,10 @@ function MaintenancePageContent() {
   } | null>(null);
 
   useEffect(() => {
+    setSelectedStatus(statusParam);
+  }, [statusParam]);
+
+  useEffect(() => {
     if (actionParam === 'new') setIsAddModalOpen(true);
   }, [actionParam]);
 
@@ -66,7 +70,12 @@ function MaintenancePageContent() {
   useEffect(() => {
     async function loadOptions() {
       try {
-        const res = await fetch('/api/breakdowns/options');
+        const params = new URLSearchParams();
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          params.set('mine_site', currentMine);
+        }
+        const query = params.toString();
+        const res = await fetch(query ? `/api/breakdowns/options?${query}` : '/api/breakdowns/options');
         const json = await res.json();
         if (res.ok && json.success) {
           if (json.vehicles) setVehicles(json.vehicles);
@@ -78,7 +87,7 @@ function MaintenancePageContent() {
       }
     }
     loadOptions();
-  }, []);
+  }, [currentMine]);
 
   const [refreshIndex, setRefreshIndex] = useState(0);
 

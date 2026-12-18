@@ -43,6 +43,27 @@ function DriversTableSection() {
   const [allocatingDriverId, setAllocatingDriverId] = useState<string | null>(null);
   const [viewVehicleId, setViewVehicleId] = useState<string | null>(null);
 
+  const statusParam = searchParams.get('status') || 'ALL';
+  const availabilityParam = searchParams.get('availability') || 'ALL';
+  const complianceParam = searchParams.get('compliance') || 'ALL';
+  const actionParam = searchParams.get('action');
+
+  useEffect(() => {
+    setSelectedStatus(statusParam);
+  }, [statusParam]);
+
+  useEffect(() => {
+    setSelectedAvailability(availabilityParam);
+  }, [availabilityParam]);
+
+  useEffect(() => {
+    setSelectedCompliance(complianceParam);
+  }, [complianceParam]);
+
+  useEffect(() => {
+    if (actionParam === 'new') setIsAddModalOpen(true);
+  }, [actionParam]);
+
   const fetchDrivers = useCallback(async () => {
     try {
       setIsLoading(true);

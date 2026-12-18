@@ -15,7 +15,7 @@ import { Users, PlusCircle, RefreshCw, AlertCircle, Star, IndianRupee, ShoppingC
 function SuppliersContent() {
   const searchParams = useSearchParams();
   const { hasRole } = useAuth();
-  const canManage = hasRole(['Fleet Manager', 'Accountant', 'Administrator']);
+  const canManage = hasRole(['Fleet Manager', 'Accountant', 'Maintenance Stores User', 'Administrator']);
 
   const actionParam = searchParams.get('action');
 

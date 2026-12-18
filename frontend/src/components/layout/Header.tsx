@@ -79,15 +79,23 @@ export function Header({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    setHasFetchedSearchData(false);
+  }, [currentMine]);
+
   const ensureSearchDataLoaded = async () => {
     if (hasFetchedSearchData || isSearchLoading || !user) return;
     setIsSearchLoading(true);
     try {
+      const mineQuery =
+        currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED'
+          ? `?mine_site=${encodeURIComponent(currentMine)}`
+          : '';
       const [vRes, eRes, tRes, lRes] = await Promise.all([
-        fetch('/api/vehicles'),
-        fetch('/api/employees'),
-        fetch('/api/trips'),
-        fetch('/api/leads'),
+        fetch(`/api/vehicles${mineQuery}`),
+        fetch(`/api/employees${mineQuery}`),
+        fetch(`/api/trips${mineQuery}`),
+        fetch(`/api/leads${mineQuery}`),
       ]);
       if (vRes.ok) {
         const vj = await vRes.json();
