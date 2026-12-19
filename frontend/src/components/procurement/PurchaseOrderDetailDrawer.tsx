@@ -36,6 +36,7 @@ interface PurchaseOrderDetailDrawerProps {
   onSubmitOrder: (po: PurchaseOrder) => void;
   onReceiveGoods: (po: PurchaseOrder) => void;
   canManage: boolean;
+  canReceive?: boolean;
 }
 
 export function PurchaseOrderDetailDrawer({
@@ -44,7 +45,9 @@ export function PurchaseOrderDetailDrawer({
   onSubmitOrder,
   onReceiveGoods,
   canManage,
+  canReceive,
 }: PurchaseOrderDetailDrawerProps) {
+  const allowReceive = canReceive ?? canManage;
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -643,9 +646,9 @@ export function PurchaseOrderDetailDrawer({
           </div>
 
           {/* Footer Actions */}
-          {order && canManage && (
+          {order && (canManage || allowReceive) && (
             <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end space-x-3">
-              {order.docstatus === 0 && (
+              {canManage && order.docstatus === 0 && (
                 <button
                   type="button"
                   onClick={handleApproveAndSubmit}
@@ -661,7 +664,7 @@ export function PurchaseOrderDetailDrawer({
                 </button>
               )}
 
-              {order.docstatus === 1 && (order.status === 'To Receive and Bill' || order.status === 'To Receive') && (
+              {allowReceive && order.docstatus === 1 && (order.status === 'To Receive and Bill' || order.status === 'To Receive') && (
                 <button
                   onClick={() => onReceiveGoods(order)}
                   className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-md text-xs font-semibold shadow-xs transition-colors flex items-center space-x-1.5"

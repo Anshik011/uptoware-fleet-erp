@@ -350,6 +350,7 @@ function PurchasesContent() {
             onSubmitOrder={handleSubmitOrder}
             onReceiveGoods={handleReceiveGoods}
             canManage={canManage}
+            canReceive={canReceive}
           />
         )}
 
