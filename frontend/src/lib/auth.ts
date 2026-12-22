@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { NextRequest } from 'next/server';
 
 export type OperationalRole =
@@ -290,6 +292,99 @@ export const PERMISSION_MATRIX: Record<
   },
 };
 
+export const ALL_MANAGED_ROLES: OperationalRole[] = [
+  'Fleet Manager',
+  'Dispatcher',
+  'Workshop Supervisor',
+  'Accountant',
+  'Maintenance Stores User',
+  'Site Supervisor User',
+  'Reconcile Incharge User',
+  'Administrator',
+];
+
+const SPECIALIZED_DEFAULTS: Record<string, { view: string[]; manage: string[] }> = {
+  'Maintenance Stores User': {
+    view: ['dashboard', 'vehicles', 'drivers', 'mineSites', 'employees', 'shifts', 'leads', 'alerts', 'documents'],
+    manage: ['fuel', 'maintenance', 'breakdowns', 'spareParts', 'inventory', 'warehouses', 'stockMovements', 'suppliers', 'purchaseOrders', 'procurement', 'attendance'],
+  },
+  'Site Supervisor User': {
+    view: ['dashboard', 'vehicles', 'drivers', 'mineSites', 'shifts', 'leads'],
+    manage: ['trips', 'dispatch'],
+  },
+  'Reconcile Incharge User': {
+    view: ['dashboard', 'vehicles', 'drivers', 'mineSites', 'shifts', 'leads'],
+    manage: ['trips', 'dispatch', 'weighbridge'],
+  },
+};
+
+const RBAC_OVERRIDES_PATH = path.join(process.cwd(), '.rbac-overrides.json');
+let cachedOverrides: Record<string, { view: OperationalRole[]; manage?: OperationalRole[]; full: OperationalRole[] }> | null = null;
+
+function buildDefaultMatrix(): Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> {
+  const out: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> = {};
+  for (const [mod, perms] of Object.entries(PERMISSION_MATRIX)) {
+    const viewSet = new Set<OperationalRole>(perms.view);
+    const manageSet = new Set<OperationalRole>(perms.manage || []);
+    const fullSet = new Set<OperationalRole>(perms.full);
+    for (const [specRole, spec] of Object.entries(SPECIALIZED_DEFAULTS)) {
+      if (spec.view.includes(mod) || spec.manage.includes(mod)) {
+        viewSet.add(specRole as OperationalRole);
+      }
+      if (spec.manage.includes(mod)) {
+        manageSet.add(specRole as OperationalRole);
+      }
+    }
+    out[mod] = {
+      view: Array.from(viewSet),
+      manage: Array.from(manageSet),
+      full: Array.from(fullSet),
+    };
+  }
+  return out;
+}
+
+export function getEffectivePermissionMatrix(): Record<
+  string,
+  { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }
+> {
+  const base = buildDefaultMatrix();
+  if (!cachedOverrides) {
+    try {
+      if (fs.existsSync(RBAC_OVERRIDES_PATH)) {
+        cachedOverrides = JSON.parse(fs.readFileSync(RBAC_OVERRIDES_PATH, 'utf8'));
+      }
+    } catch {
+      cachedOverrides = null;
+    }
+  }
+  if (!cachedOverrides) return base;
+  for (const [mod, ov] of Object.entries(cachedOverrides)) {
+    if (ov && Array.isArray(ov.view) && Array.isArray(ov.full)) {
+      base[mod] = {
+        view: ov.view,
+        manage: Array.isArray(ov.manage) ? ov.manage : [],
+        full: ov.full,
+      };
+    }
+  }
+  return base;
+}
+
+export function savePermissionOverrides(
+  matrix: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }>
+): void {
+  fs.writeFileSync(RBAC_OVERRIDES_PATH, JSON.stringify(matrix, null, 2), 'utf8');
+  cachedOverrides = matrix;
+}
+
+export function resetPermissionOverrides(): void {
+  if (fs.existsSync(RBAC_OVERRIDES_PATH)) {
+    fs.unlinkSync(RBAC_OVERRIDES_PATH);
+  }
+  cachedOverrides = null;
+}
+
 /**
  * Validates whether an authenticated user has permission to perform an action on a module.
  */
@@ -298,53 +393,6 @@ export function checkPermission(
   module: string,
   action: PermissionAction = 'view'
 ): boolean {
-  // Specialized restricted operational roles MUST be evaluated before generic Frappe role bypasses
-  if (user.role === 'Maintenance Stores User') {
-    const viewOnly = [
-      'dashboard',
-      'vehicles',
-      'drivers',
-      'mineSites',
-      'employees', // read-only list for attendance marking
-      'shifts',
-      'leads',
-      'alerts',
-      'documents',
-    ];
-    const manageAllowed = [
-      'fuel',
-      'maintenance',
-      'breakdowns',
-      'spareParts',
-      'inventory',
-      'warehouses',
-      'stockMovements',
-      'suppliers',
-      'purchaseOrders',
-      'procurement',
-      'attendance',
-    ];
-    if (action === 'full') return false;
-    if (action === 'manage') return manageAllowed.includes(module);
-    return viewOnly.includes(module) || manageAllowed.includes(module);
-  }
-
-  if (user.role === 'Site Supervisor User') {
-    const viewOnly = ['dashboard', 'vehicles', 'drivers', 'mineSites', 'shifts', 'leads'];
-    const manageAllowed = ['trips', 'dispatch'];
-    if (action === 'full') return false;
-    if (action === 'manage') return manageAllowed.includes(module);
-    return viewOnly.includes(module) || manageAllowed.includes(module);
-  }
-
-  if (user.role === 'Reconcile Incharge User') {
-    const viewOnly = ['dashboard', 'vehicles', 'drivers', 'mineSites', 'shifts', 'leads'];
-    const manageAllowed = ['trips', 'dispatch', 'weighbridge'];
-    if (action === 'full') return false;
-    if (action === 'manage') return manageAllowed.includes(module);
-    return viewOnly.includes(module) || manageAllowed.includes(module);
-  }
-
   // Administrator and System Manager have full access across all modules
   if (
     user.role === 'Administrator' ||
@@ -354,7 +402,8 @@ export function checkPermission(
     return true;
   }
 
-  const modulePerms = PERMISSION_MATRIX[module];
+  const matrix = getEffectivePermissionMatrix();
+  const modulePerms = matrix[module];
   if (!modulePerms) {
     return false;
   }

@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
     const itemGroup = searchParams.get('item_group') || undefined;
     const warehouse = searchParams.get('warehouse') || undefined;
     const status = searchParams.get('status') || undefined;
+    const mineSite = searchParams.get('mine_site') || searchParams.get('mineSite') || undefined;
     const showTestRecords = searchParams.get('include_test') === 'true';
 
     const { items, metrics } = await getSpareParts(auth.sid, {
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
       itemGroup,
       warehouse,
       status,
+      mineSite,
       showTestRecords,
     });
 

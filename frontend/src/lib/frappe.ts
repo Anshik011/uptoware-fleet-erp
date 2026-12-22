@@ -4871,6 +4871,126 @@ export async function getExpenseOptions(sessionCookie: string): Promise<{
 // PHASE 4: INVENTORY & PROCUREMENT FUNCTIONS
 // ==========================================
 
+export async function getItemStockLedgerMap(
+  sessionCookie: string,
+  mineSite?: string
+): Promise<Map<string, { purchasedQty: number; soldQty: number; latestPurchaseRate: number }>> {
+  const map = new Map<string, { purchasedQty: number; soldQty: number; latestPurchaseRate: number }>();
+  const ensure = (code: string) => {
+    if (!map.has(code)) map.set(code, { purchasedQty: 0, soldQty: 0, latestPurchaseRate: 0 });
+    return map.get(code)!;
+  };
+
+  // 1. Approved Purchase Orders add to stock and supply latest purchase rate
+  try {
+    const poFilters: any[] = [['docstatus', '=', 1], ['custom_is_test_record', 'in', [0, null]]];
+    if (mineSite && mineSite !== 'ALL') poFilters.push(['custom_mine_site', '=', mineSite]);
+    const poRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
+      `/api/resource/Purchase%20Order?filters=${encodeURIComponent(
+        JSON.stringify(poFilters)
+      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500&order_by=transaction_date desc, creation desc`,
+      { sessionCookie }
+    );
+    const poNames = (poRes.data || []).map((p) => p.name);
+    if (poNames.length > 0) {
+      const poOrderIdx = new Map(poNames.map((n, i) => [n, i]));
+      const poItemParams = new URLSearchParams({
+        doctype: 'Purchase Order Item',
+        parent: 'Purchase Order',
+        fields: JSON.stringify(['parent', 'item_code', 'qty', 'rate']),
+        filters: JSON.stringify([['parent', 'in', poNames]]),
+        limit_page_length: '2000',
+      });
+      const poItemsRes = await callFrappeApi<{ message?: any[] }>(
+        `/api/method/frappe.client.get_list?${poItemParams.toString()}`,
+        sessionCookie,
+        { method: 'GET' }
+      );
+      const sortedPoItems = [...(poItemsRes.message || [])].sort(
+        (a, b) => (poOrderIdx.get(a.parent) ?? 9999) - (poOrderIdx.get(b.parent) ?? 9999)
+      );
+      for (const it of sortedPoItems) {
+        if (!it.item_code) continue;
+        const entry = ensure(it.item_code);
+        entry.purchasedQty += Number(it.qty || 0);
+        if (entry.latestPurchaseRate === 0 && Number(it.rate || 0) > 0) {
+          entry.latestPurchaseRate = Number(it.rate || 0);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('getItemStockLedgerMap PO error:', e);
+  }
+
+  // 2. Approved Sales Invoices deduct from stock
+  try {
+    const siFilters: any[] = [['docstatus', '=', 1], ['custom_is_test_record', 'in', [0, null]]];
+    if (mineSite && mineSite !== 'ALL') siFilters.push(['custom_mine_site', '=', mineSite]);
+    const siRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
+      `/api/resource/Sales%20Invoice?filters=${encodeURIComponent(
+        JSON.stringify(siFilters)
+      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500`,
+      { sessionCookie }
+    );
+    const siNames = (siRes.data || []).map((s) => s.name);
+    if (siNames.length > 0) {
+      const siItemParams = new URLSearchParams({
+        doctype: 'Sales Invoice Item',
+        parent: 'Sales Invoice',
+        fields: JSON.stringify(['parent', 'item_code', 'qty']),
+        filters: JSON.stringify([['parent', 'in', siNames]]),
+        limit_page_length: '2000',
+      });
+      const siItemsRes = await callFrappeApi<{ message?: any[] }>(
+        `/api/method/frappe.client.get_list?${siItemParams.toString()}`,
+        sessionCookie,
+        { method: 'GET' }
+      );
+      for (const it of siItemsRes.message || []) {
+        if (!it.item_code) continue;
+        ensure(it.item_code).soldQty += Number(it.qty || 0);
+      }
+    }
+  } catch (e) {
+    console.warn('getItemStockLedgerMap SI error:', e);
+  }
+
+  // 3. Submitted Material Issues (Scrap / Workshop Issues) deduct from stock
+  try {
+    const seFilters: any[] = [['docstatus', '=', 1], ['purpose', '=', 'Material Issue']];
+    if (mineSite && mineSite !== 'ALL') seFilters.push(['custom_mine_site', '=', mineSite]);
+    const seRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
+      `/api/resource/Stock%20Entry?filters=${encodeURIComponent(
+        JSON.stringify(seFilters)
+      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500`,
+      { sessionCookie }
+    );
+    const seNames = (seRes.data || []).map((s) => s.name);
+    if (seNames.length > 0) {
+      const seItemParams = new URLSearchParams({
+        doctype: 'Stock Entry Detail',
+        parent: 'Stock Entry',
+        fields: JSON.stringify(['parent', 'item_code', 'qty']),
+        filters: JSON.stringify([['parent', 'in', seNames]]),
+        limit_page_length: '2000',
+      });
+      const seItemsRes = await callFrappeApi<{ message?: any[] }>(
+        `/api/method/frappe.client.get_list?${seItemParams.toString()}`,
+        sessionCookie,
+        { method: 'GET' }
+      );
+      for (const it of seItemsRes.message || []) {
+        if (!it.item_code) continue;
+        ensure(it.item_code).soldQty += Number(it.qty || 0);
+      }
+    }
+  } catch (e) {
+    console.warn('getItemStockLedgerMap SE error:', e);
+  }
+
+  return map;
+}
+
 export async function getSpareParts(
   sessionCookie: string,
   filters?: {
@@ -4878,6 +4998,7 @@ export async function getSpareParts(
     itemGroup?: string;
     warehouse?: string;
     status?: string;
+    mineSite?: string;
     showTestRecords?: boolean;
   }
 ): Promise<{ items: SparePartItem[]; metrics: InventoryMetrics }> {
@@ -4954,6 +5075,8 @@ export async function getSpareParts(
     // Child doctype query might not be exposed directly in all setups, non-fatal
   }
 
+  const ledgerMap = await getItemStockLedgerMap(sessionCookie, filters?.mineSite);
+
   const rawItems = itemsRes.data || [];
   const processedItems: SparePartItem[] = rawItems.map((item) => {
     const itemBins = bins.filter((b) => b.item_code === item.name);
@@ -4968,11 +5091,18 @@ export async function getSpareParts(
       stockValue: Number(b.stock_value || Number(b.actual_qty || 0) * Number(b.valuation_rate || item.valuation_rate || 0)),
     }));
 
-    const totalActualQty = warehouseBalances.reduce((sum, b) => sum + b.actualQty, 0);
+    const ledger = ledgerMap.get(item.name) || { purchasedQty: 0, soldQty: 0, latestPurchaseRate: 0 };
+    const binQty = warehouseBalances.reduce((sum, b) => sum + b.actualQty, 0);
+    const netLedgerQty = Math.max(0, ledger.purchasedQty - ledger.soldQty);
+    const totalActualQty =
+      ledger.purchasedQty > 0 || ledger.soldQty > 0 ? netLedgerQty : binQty;
     const totalReservedQty = warehouseBalances.reduce((sum, b) => sum + b.reservedQty, 0);
     const totalOrderedQty = warehouseBalances.reduce((sum, b) => sum + b.orderedQty, 0);
     const totalProjectedQty = warehouseBalances.reduce((sum, b) => sum + b.projectedQty, 0);
-    const totalStockValue = warehouseBalances.reduce((sum, b) => sum + b.stockValue, 0);
+    const effectiveRate = ledger.latestPurchaseRate > 0 ? ledger.latestPurchaseRate : Number(item.valuation_rate || 0);
+    const binValue = warehouseBalances.reduce((sum, b) => sum + b.stockValue, 0);
+    const totalStockValue =
+      ledger.purchasedQty > 0 || ledger.soldQty > 0 ? totalActualQty * effectiveRate : binValue;
 
     const reorder = reorderMap.get(item.name) || { reorderLevel: 5, reorderQty: 10 };
     let stockStatus: 'In Stock' | 'Low Stock' | 'Out of Stock' = 'In Stock';
@@ -4995,6 +5125,9 @@ export async function getSpareParts(
       preferredSupplier: item.custom_preferred_supplier || undefined,
       isTestRecord: Boolean(item.custom_is_test_record),
       totalActualQty,
+      purchasedQty: ledger.purchasedQty,
+      soldQty: ledger.soldQty,
+      latestPurchaseRate: effectiveRate,
       totalReservedQty,
       totalOrderedQty,
       totalProjectedQty,

@@ -174,24 +174,46 @@ function SalesContent() {
     }
   }, [vehicleFilter, fromDate, toDate, currentMine]);
 
-  // Load Vehicles & Items for Dropdowns
+  // Load Vehicles (with active Breakdowns) & Items for Dropdowns
   useEffect(() => {
     async function fetchMetadata() {
       try {
-        const [vRes, iRes] = await Promise.all([
-          fetch('/api/vehicles?limit=200'),
-          fetch('/api/inventory/items?limit=200'),
+        const siteParams = new URLSearchParams({ limit: '200' });
+        if (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED') {
+          siteParams.set('mine_site', currentMine);
+        }
+        const [vRes, iRes, bRes] = await Promise.all([
+          fetch(`/api/vehicles?${siteParams.toString()}`),
+          fetch(`/api/inventory/items?${siteParams.toString()}`),
+          fetch(`/api/breakdowns?${siteParams.toString()}`),
         ]);
-        const vJson = await vRes.json();
-        const iJson = await iRes.json();
+        const [vJson, iJson, bJson] = await Promise.all([vRes.json(), iRes.json(), bRes.json()]);
+
+        const activeBreakdownPlates = new Set<string>();
+        if (bJson.success && Array.isArray(bJson.data)) {
+          for (const b of bJson.data) {
+            const st = String(b.repairStatus || b.workflowState || '').toLowerCase();
+            if (st !== 'closed' && st !== 'cancelled' && b.vehicle) {
+              activeBreakdownPlates.add(String(b.vehicle).trim().toUpperCase());
+            }
+          }
+        }
 
         if (vJson.success && Array.isArray(vJson.data)) {
-          setVehicles(
-            vJson.data.map((v: any) => ({
-              id: v.id,
-              licensePlate: formatVehicleDisplay(v.id) || v.licensePlate || v.id,
-            }))
-          );
+          const allVehicles = vJson.data.map((v: any) => ({
+            id: v.id,
+            licensePlate: formatVehicleDisplay(v.id) || v.licensePlate || v.id,
+            rawPlate: String(v.licensePlate || v.id || '').trim().toUpperCase(),
+          }));
+          const breakdownOnly =
+            activeBreakdownPlates.size > 0
+              ? allVehicles.filter(
+                  (v: any) =>
+                    activeBreakdownPlates.has(v.rawPlate) ||
+                    activeBreakdownPlates.has(String(v.id).trim().toUpperCase())
+                )
+              : [];
+          setVehicles(breakdownOnly);
         }
 
         if (iJson.success && Array.isArray(iJson.items || iJson.data)) {
@@ -201,7 +223,9 @@ function SalesContent() {
               itemCode: it.itemCode || it.name,
               itemName: it.itemName || it.item_name || it.itemCode,
               standardRate: Number(it.standardRate || it.standard_rate || 0),
-              valuationRate: Number(it.valuationRate || it.valuation_rate || it.standardRate || 0),
+              valuationRate: Number(
+                it.latestPurchaseRate || it.valuationRate || it.valuation_rate || it.standardRate || 0
+              ),
               actualQty: Number(it.totalActualQty ?? it.actual_qty ?? 0),
               stockUom: it.stockUom || it.stock_uom || 'Nos',
             }))
@@ -212,7 +236,7 @@ function SalesContent() {
       }
     }
     fetchMetadata();
-  }, []);
+  }, [currentMine]);
 
   useEffect(() => {
     loadSales();
@@ -243,7 +267,21 @@ function SalesContent() {
     }
     const q = parseFloat(modalQty);
     if (isNaN(q) || q <= 0) {
-      setModalError('Quantity must be greater than zero.');
+      setModalError('Quantity must be a positive number.');
+      return;
+    }
+    const selectedItemObj = items.find((it) => it.itemCode === modalItemCode);
+    const availableStock = Number(selectedItemObj?.actualQty ?? 0);
+    if (availableStock <= 0) {
+      setModalError(
+        `Out of Stock: '${selectedItemObj?.itemName || modalItemCode}' has 0 quantity available. Approve a purchase before selling.`
+      );
+      return;
+    }
+    if (q > availableStock) {
+      setModalError(
+        `Insufficient Stock: Requested ${q}, but only ${availableStock} available for '${selectedItemObj?.itemName || modalItemCode}'.`
+      );
       return;
     }
     const r = parseFloat(modalRate);
@@ -926,11 +964,21 @@ function SalesContent() {
                     <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider">
                       Select Spare Part / Item <span className="text-rose-600">*</span>
                     </label>
-                    {modalItemCode && items.find((it) => it.itemCode === modalItemCode) && (
-                      <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                        Available Stock: {items.find((it) => it.itemCode === modalItemCode)?.actualQty ?? 0} {items.find((it) => it.itemCode === modalItemCode)?.stockUom || 'Nos'}
-                      </span>
-                    )}
+                    {modalItemCode && items.find((it) => it.itemCode === modalItemCode) && (() => {
+                      const selQty = items.find((it) => it.itemCode === modalItemCode)?.actualQty ?? 0;
+                      const selUom = items.find((it) => it.itemCode === modalItemCode)?.stockUom || 'Nos';
+                      return (
+                        <span
+                          className={`text-[11px] font-medium border px-2 py-0.5 rounded ${
+                            selQty > 0
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : 'text-rose-700 bg-rose-50 border-rose-200'
+                          }`}
+                        >
+                          Available Stock: {selQty} {selUom}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <select
                     required

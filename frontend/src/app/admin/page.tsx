@@ -80,6 +80,12 @@ function AdminContent() {
   // Data states
   const [userList, setUserList] = useState<UserRosterItem[]>([]);
   const [permissions, setPermissions] = useState<RolePermissionItem[]>([]);
+  const [permMatrix, setPermMatrix] = useState<
+    Record<string, { view: string[]; manage: string[]; full: string[] }>
+  >({});
+  const [managedRoles, setManagedRoles] = useState<string[]>([]);
+  const [selectedMatrixRole, setSelectedMatrixRole] = useState<string>('Workshop Supervisor');
+  const [savingMatrix, setSavingMatrix] = useState(false);
   const [settings, setSettings] = useState<FleetOperationalSettings>({
     warning_window_days: 30,
     reminder_intervals: '30, 15, 7, 0',
@@ -255,8 +261,13 @@ function AdminContent() {
       } else if (activeTab === 'permissions' && isSuperAdmin) {
         const res = await fetch('/api/admin/permissions');
         const data = await res.json();
-        if (data.success) setPermissions(data.permissions || []);
-        else throw new Error(data.error || 'Failed to fetch permissions');
+        if (data.success) {
+          setPermissions(data.permissions || []);
+          if (data.matrix) setPermMatrix(data.matrix);
+          if (data.roles) setManagedRoles(data.roles);
+        } else {
+          throw new Error(data.error || 'Failed to fetch permissions');
+        }
       } else if (activeTab === 'settings') {
         const res = await fetch('/api/admin/settings');
         const data = await res.json();
@@ -338,6 +349,67 @@ function AdminContent() {
       u.roles.some((r) => r.toLowerCase().includes(q))
     );
   });
+
+  const toggleMatrixPerm = (mod: string, level: 'view' | 'manage' | 'full') => {
+    setPermMatrix((prev) => {
+      const curr = prev[mod] || { view: [], manage: [], full: [] };
+      const list = curr[level] || [];
+      const exists = list.includes(selectedMatrixRole);
+      const nextList = exists
+        ? list.filter((r) => r !== selectedMatrixRole)
+        : [...list, selectedMatrixRole];
+      return {
+        ...prev,
+        [mod]: {
+          ...curr,
+          [level]: nextList,
+        },
+      };
+    });
+  };
+
+  const handleSaveMatrix = async () => {
+    setSavingMatrix(true);
+    setError(null);
+    setSaveSuccess(null);
+    try {
+      const res = await fetch('/api/admin/permissions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matrix: permMatrix }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save permissions');
+      if (data.matrix) setPermMatrix(data.matrix);
+      setSaveSuccess(data.message || 'Role permissions saved and applied.');
+    } catch (err: any) {
+      setError(err.message || 'Failed to save role permissions');
+    } finally {
+      setSavingMatrix(false);
+    }
+  };
+
+  const handleResetMatrix = async () => {
+    if (!window.confirm('Reset all custom role permissions back to system defaults?')) return;
+    setSavingMatrix(true);
+    setError(null);
+    setSaveSuccess(null);
+    try {
+      const res = await fetch('/api/admin/permissions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reset: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to reset permissions');
+      if (data.matrix) setPermMatrix(data.matrix);
+      setSaveSuccess(data.message || 'Role permissions reset to defaults.');
+    } catch (err: any) {
+      setError(err.message || 'Failed to reset role permissions');
+    } finally {
+      setSavingMatrix(false);
+    }
+  };
 
   const filteredPermissions = permissions.filter((p) => {
     const matchesRole = selectedRoleFilter === 'ALL' || p.role === selectedRoleFilter;
@@ -523,6 +595,123 @@ function AdminContent() {
 
         {/* TAB 2: ROLE PERMISSION MATRIX */}
         {activeTab === 'permissions' && isSuperAdmin && (
+          <div className="space-y-6">
+            {/* Customizable App Module Permissions (Takes effect immediately across APIs) */}
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+              <div className="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-blue-700" />
+                    <span>Customizable Role Permissions (Module Access Control)</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Select a role and customize View, Create/Edit, and Approve/Full access per module. Changes apply immediately.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={selectedMatrixRole}
+                    onChange={(e) => setSelectedMatrixRole(e.target.value)}
+                    className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-blue-600"
+                  >
+                    {(managedRoles.length > 0
+                      ? managedRoles
+                      : [
+                          'Workshop Supervisor',
+                          'Maintenance Stores User',
+                          'Site Supervisor User',
+                          'Reconcile Incharge User',
+                          'Dispatcher',
+                          'Accountant',
+                          'Fleet Manager',
+                        ]
+                    )
+                      .filter((r) => r !== 'Administrator')
+                      .map((roleName) => (
+                        <option key={roleName} value={roleName}>
+                          {roleName}
+                        </option>
+                      ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={handleResetMatrix}
+                    disabled={savingMatrix}
+                    className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-slate-700 disabled:opacity-50"
+                  >
+                    Reset Defaults
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSaveMatrix}
+                    disabled={savingMatrix}
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-900 hover:bg-blue-800 text-white disabled:opacity-50"
+                  >
+                    {savingMatrix ? 'Saving...' : 'Save Permissions'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                    <tr>
+                      <th className="py-2.5 px-4">Module</th>
+                      <th className="py-2.5 px-4 text-center">View</th>
+                      <th className="py-2.5 px-4 text-center">Create / Edit</th>
+                      <th className="py-2.5 px-4 text-center">Approve / Full</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {Object.keys(permMatrix)
+                      .filter((mod) =>
+                        !permSearch.trim() ||
+                        mod.toLowerCase().includes(permSearch.trim().toLowerCase())
+                      )
+                      .sort()
+                      .map((mod) => {
+                        const mp = permMatrix[mod] || { view: [], manage: [], full: [] };
+                        const hasView = mp.view?.includes(selectedMatrixRole) || false;
+                        const hasManage = mp.manage?.includes(selectedMatrixRole) || false;
+                        const hasFull = mp.full?.includes(selectedMatrixRole) || false;
+                        return (
+                          <tr key={mod} className="hover:bg-slate-50/70">
+                            <td className="py-2 px-4 font-mono font-semibold text-slate-900">{mod}</td>
+                            <td className="py-2 px-4 text-center">
+                              <input
+                                type="checkbox"
+                                checked={hasView}
+                                onChange={() => toggleMatrixPerm(mod, 'view')}
+                                className="w-4 h-4 accent-blue-900 cursor-pointer"
+                              />
+                            </td>
+                            <td className="py-2 px-4 text-center">
+                              <input
+                                type="checkbox"
+                                checked={hasManage}
+                                onChange={() => toggleMatrixPerm(mod, 'manage')}
+                                className="w-4 h-4 accent-blue-900 cursor-pointer"
+                              />
+                            </td>
+                            <td className="py-2 px-4 text-center">
+                              <input
+                                type="checkbox"
+                                checked={hasFull}
+                                onChange={() => toggleMatrixPerm(mod, 'full')}
+                                className="w-4 h-4 accent-emerald-700 cursor-pointer"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs space-y-4">
             <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -632,6 +821,7 @@ function AdminContent() {
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         )}
 

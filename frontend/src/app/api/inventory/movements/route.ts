@@ -88,6 +88,19 @@ export async function POST(request: NextRequest) {
 
     const body: CreateStockEntryInput = await request.json();
 
+    if (!body.mineSite) {
+      try {
+        const mineFilter = validateAndResolveMineFilter(auth.user, undefined);
+        if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+          body.mineSite = mineFilter.targetMine;
+        }
+      } catch (err: any) {
+        if (err instanceof MineAuthorizationError) {
+          return NextResponse.json({ success: false, error: err.message }, { status: 403 });
+        }
+      }
+    }
+
     if (body.mineSite) {
       try {
         assertMineAccess(auth.user, body.mineSite);

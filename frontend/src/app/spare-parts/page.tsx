@@ -196,7 +196,9 @@ function SparePartsContent() {
       const selectedWhObj = warehouses.find((w) => w.id === chosenWh) as
         | { id: string; name: string; customMineSite?: string | null }
         | undefined;
-      const resolvedMineSite = selectedWhObj?.customMineSite || undefined;
+      const resolvedMineSite =
+        selectedWhObj?.customMineSite ||
+        (currentMine && currentMine !== 'ALL' && currentMine !== 'UNASSIGNED' ? currentMine : undefined);
 
       const res = await fetch('/api/inventory/movements', {
         method: 'POST',

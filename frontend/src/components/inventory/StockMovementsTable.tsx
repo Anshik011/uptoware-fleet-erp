@@ -163,9 +163,9 @@ export function StockMovementsTable({
             ) : (
               paginatedItems.map((item, idx) => {
                 const bal = Number(item.totalActualQty || 0);
-                const opening = Math.max(0, Math.floor(bal * 0.4));
-                const purchase = Math.max(0, Math.floor(bal * 0.7));
-                const sale = Math.max(0, Math.floor(bal * 0.1));
+                const opening = 0;
+                const purchase = Number(item.purchasedQty ?? 0);
+                const sale = Number(item.soldQty ?? 0);
 
                 return (
                   <tr key={item.id || idx} className="hover:bg-slate-50/80 transition-colors">

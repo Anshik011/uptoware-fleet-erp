@@ -486,17 +486,32 @@ export function CreatePurchaseOrderModal({
                 </select>
               </div>
 
-              {/* Target Fleet Vehicle / Vehicle Number */}
+              {/* Target Fleet Vehicle / Breakdown Vehicle Only (or Default Store) */}
               <LinkedField
-                label="Vehicle Number (Optional)"
+                label="Breakdown Vehicle / Default Store"
                 value={selectedVehicle}
                 onChange={setSelectedVehicle}
-                options={localVehicles.map((v: any) => ({ value: v.id || v.name, label: v.licensePlate || v.name || v.id }))}
+                options={[
+                  { value: '', label: 'Default Store (General Stock)' },
+                  ...localVehicles
+                    .filter((v: any) =>
+                      breakdowns.some(
+                        (b) =>
+                          b.vehicle === v.id ||
+                          b.vehicle === v.licensePlate ||
+                          b.vehicle === v.name
+                      )
+                    )
+                    .map((v: any) => ({
+                      value: v.id || v.name,
+                      label: v.licensePlate || v.name || v.id,
+                    })),
+                ]}
                 entityName="Vehicle"
-                placeholder="Select vehicle number..."
+                placeholder="Default Store (General Stock)"
                 onCreateNew={() => setShowAddVehicleModal(true)}
                 onViewRecord={selectedVehicle ? () => setViewVehicleId(selectedVehicle) : undefined}
-                hint="Fleet vehicle parts or services are designated for"
+                hint="Only vehicles with logged breakdowns are listed; leave as Default Store for store stock"
               />
 
               {/* Target Warehouse */}

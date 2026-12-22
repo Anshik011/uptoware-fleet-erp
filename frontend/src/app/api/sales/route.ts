@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
-import { frappeFetch } from '@/lib/frappe';
+import { frappeFetch, getItemStockLedgerMap } from '@/lib/frappe';
 import { resolveUserMineScope, validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 
 export async function GET(request: NextRequest) {
@@ -165,6 +165,30 @@ export async function POST(request: NextRequest) {
 
     const numericQty = Number(qty);
     const numericRate = Number(rate);
+
+    // Block sale if available stock is 0 or insufficient
+    const stockMap = await getItemStockLedgerMap(auth.sid, mineSite || undefined);
+    const ledger = stockMap.get(itemCode) || { purchasedQty: 0, soldQty: 0, latestPurchaseRate: 0 };
+    const availableQty = Math.max(0, ledger.purchasedQty - ledger.soldQty);
+    if (availableQty <= 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Out of Stock: '${itemName || itemCode}' has 0 quantity available. Purchase must be approved before selling.`,
+        },
+        { status: 400 }
+      );
+    }
+    if (numericQty > availableQty) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Insufficient Stock: Requested ${numericQty}, but only ${availableQty} available for '${itemName || itemCode}'.`,
+        },
+        { status: 400 }
+      );
+    }
+
     const amount = Math.round(numericQty * numericRate * 100) / 100;
     const dateStr = postingDate || new Date().toISOString().split('T')[0];
 
