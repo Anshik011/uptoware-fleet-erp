@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { AUTH_COOKIE_NAME, mapFrappeRolesToOperationalRole, DEMO_ACCOUNTS } from '@/lib/auth';
+import { AUTH_COOKIE_NAME, mapFrappeRolesToOperationalRole, DEMO_ACCOUNTS, signDemoSession } from '@/lib/auth';
 
 const FRAPPE_URL = process.env.FRAPPE_URL || 'http://localhost:8080';
 
@@ -161,15 +161,17 @@ export async function POST(request: NextRequest) {
           }
         );
 
-        response.cookies.set('uptoware_sid', `demo-session-${demoInfo.role}-${Date.now()}`, {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: 'lax',
-          path: '/',
-          maxAge: 86400,
-        });
-
-        return response;
+        const signedDemoSid = signDemoSession(demoInfo.role);
+        if (signedDemoSid) {
+          response.cookies.set('uptoware_sid', signedDemoSid, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path: '/',
+            maxAge: 86400,
+          });
+          return response;
+        }
       }
 
       const errJson = await loginRes.json().catch(() => ({}));

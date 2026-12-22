@@ -1,3 +1,4 @@
+import { verifyDemoSession } from '@/lib/auth';
 import {
   DashboardSummary,
   Driver,
@@ -277,7 +278,8 @@ export async function frappeFetch<T = any>(
       ? `token ${process.env.FRAPPE_ADMIN_API_KEY}:${process.env.FRAPPE_ADMIN_API_SECRET}`
       : null;
 
-  if (isLocalDemoEnabled && sessionCookie.startsWith('demo-session-')) {
+  const isVerifiedDemo = sessionCookie.startsWith('demo-session-') && Boolean(verifyDemoSession(sessionCookie));
+  if ((isLocalDemoEnabled && sessionCookie.startsWith('demo-session-')) || isVerifiedDemo) {
     if (!adminToken) {
       const err: any = new Error('Server configuration error: FRAPPE_ADMIN_API_KEY/SECRET not configured');
       err.status = 500;

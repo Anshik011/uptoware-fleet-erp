@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { NextRequest } from 'next/server';
@@ -570,6 +571,49 @@ export function extractSidFromRequest(request: Request | NextRequest): string | 
   return null;
 }
 
+function getDemoSessionSecret(): string | null {
+  if (process.env.FRAPPE_ADMIN_API_SECRET) return process.env.FRAPPE_ADMIN_API_SECRET;
+  if (process.env.NODE_ENV !== 'production') return 'local-demo-hmac-dev-only';
+  return null;
+}
+
+export function signDemoSession(role: string): string | null {
+  const secret = getDemoSessionSecret();
+  if (!secret) return null;
+  const roleB64 = Buffer.from(role, 'utf8').toString('base64url');
+  const ts = Date.now().toString();
+  const payload = `demo-session-${roleB64}-${ts}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+export function verifyDemoSession(sid: string): { role: string } | null {
+  if (!sid || !sid.startsWith('demo-session-')) return null;
+  const secret = getDemoSessionSecret();
+  if (!secret) return null;
+  const dotIdx = sid.lastIndexOf('.');
+  if (dotIdx <= 0) return null;
+  const payload = sid.slice(0, dotIdx);
+  const sig = sid.slice(dotIdx + 1);
+  if (!/^[0-9a-f]{64}$/i.test(sig)) return null;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const a = Buffer.from(sig, 'hex');
+  const b = Buffer.from(expected, 'hex');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const body = payload.slice('demo-session-'.length);
+  const dashIdx = body.lastIndexOf('-');
+  if (dashIdx <= 0) return null;
+  const roleB64 = body.slice(0, dashIdx);
+  const ts = Number(body.slice(dashIdx + 1));
+  if (!Number.isFinite(ts) || Date.now() - ts > 86400 * 1000 * 2) return null;
+  try {
+    const role = Buffer.from(roleB64, 'base64url').toString('utf8');
+    return role ? { role } : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validates the session ID against Frappe backend and retrieves user identity and roles.
  * Returns null if unauthenticated, session expired, or user is Guest.
@@ -583,13 +627,12 @@ export async function getAuthenticatedUser(
   }
   const sid = rawSid || 'local-demo-session';
 
-  // Fast-path strictly for local demo mode only (never enabled in production)
-  if (
-    process.env.LOCAL_DEMO_MODE === 'true' &&
-    process.env.NODE_ENV !== 'production' &&
-    sid.startsWith('demo-session-')
-  ) {
-    const rawRole = sid.replace('demo-session-', '').split('-')[0];
+  // Verified HMAC-signed demo session (used by 1-click Quick Demo Logins) or local dev demo mode
+  const isLocalDevDemo =
+    process.env.LOCAL_DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production';
+  const verifiedDemo = sid.startsWith('demo-session-') ? verifyDemoSession(sid) : null;
+  if (verifiedDemo || (isLocalDevDemo && sid.startsWith('demo-session-'))) {
+    const rawRole = verifiedDemo?.role || sid.replace('demo-session-', '').split('-')[0];
     const matchedAccount = Object.values(DEMO_ACCOUNTS).find(
       (acc) => acc.role.toLowerCase() === rawRole.toLowerCase()
     ) || DEMO_ACCOUNTS['demo.admin@uptoware.com'];
