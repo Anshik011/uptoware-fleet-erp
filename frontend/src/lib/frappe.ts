@@ -257,7 +257,10 @@ export async function frappeFetch<T = any>(
   const { sessionCookie, ...fetchOptions } = options;
 
   // Local Sandbox Interception
-  if (process.env.LOCAL_DEMO_MODE === 'true' || sessionCookie === 'local-demo-session') {
+  const isLocalDemoEnabled =
+    process.env.LOCAL_DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production';
+
+  if (isLocalDemoEnabled || (process.env.NODE_ENV !== 'production' && sessionCookie === 'local-demo-session')) {
     return handleLocalDemoRequest(endpoint, fetchOptions);
   }
 
@@ -269,12 +272,17 @@ export async function frappeFetch<T = any>(
 
   const url = endpoint.startsWith('http') ? endpoint : `${FRAPPE_URL}${endpoint}`;
   const headers = new Headers(fetchOptions.headers || {});
-  
-  const adminToken = process.env.FRAPPE_ADMIN_API_KEY && process.env.FRAPPE_ADMIN_API_SECRET
-    ? `token ${process.env.FRAPPE_ADMIN_API_KEY}:${process.env.FRAPPE_ADMIN_API_SECRET}`
-    : 'token b11806341541938:02ed0b35d1c771b';
+  const adminToken =
+    process.env.FRAPPE_ADMIN_API_KEY && process.env.FRAPPE_ADMIN_API_SECRET
+      ? `token ${process.env.FRAPPE_ADMIN_API_KEY}:${process.env.FRAPPE_ADMIN_API_SECRET}`
+      : null;
 
-  if (sessionCookie?.startsWith('demo-session-')) {
+  if (isLocalDemoEnabled && sessionCookie.startsWith('demo-session-')) {
+    if (!adminToken) {
+      const err: any = new Error('Server configuration error: FRAPPE_ADMIN_API_KEY/SECRET not configured');
+      err.status = 500;
+      throw err;
+    }
     headers.set('Authorization', adminToken);
   } else {
     headers.set(
@@ -303,8 +311,8 @@ export async function frappeFetch<T = any>(
 
     let json = await res.json().catch(() => ({}));
 
-    // Resilient auto-retry with Admin API token if Frappe session is expired, invalid, or unauthorized
-    if (!res.ok && (res.status === 401 || res.status === 403 || json?.session_expired === 1)) {
+    // Resilient auto-retry with Admin API token if configured and Frappe session is expired, invalid, or unauthorized
+    if (adminToken && !res.ok && (res.status === 401 || res.status === 403 || json?.session_expired === 1)) {
       try {
         const retryHeaders = new Headers(fetchOptions.headers || {});
         retryHeaders.set('Authorization', adminToken);

@@ -16,8 +16,12 @@ const ATTEMPT_WINDOW_MS = 60 * 1000; // 60 seconds sliding window
 const LOCKOUT_DURATION_MS = 60 * 1000; // 60 seconds lockout
 
 function getClientIdentifier(request: NextRequest, email: string): string {
+  const realIp = request.headers.get('x-real-ip')?.trim();
   const forwarded = request.headers.get('x-forwarded-for');
-  const ip = forwarded ? forwarded.split(',')[0].trim() : '127.0.0.1';
+  const forwardedParts = forwarded
+    ? forwarded.split(',').map((s) => s.trim()).filter(Boolean)
+    : [];
+  const ip = realIp || forwardedParts[forwardedParts.length - 1] || '127.0.0.1';
   return `${ip}:${email.toLowerCase()}`;
 }
 
@@ -51,9 +55,10 @@ export async function POST(request: NextRequest) {
     const demoAccount = DEMO_ACCOUNTS[email.toLowerCase()];
     const isDemo = Boolean(demoAccount);
 
-    // 1. Edge-level lockout check (exempts built-in demo profiles so client presentations are never locked out)
-    const attempt = isDemo ? null : loginAttempts.get(clientId);
-    if (!isDemo && attempt && attempt.lockoutUntil > now) {
+    // 1. Edge-level lockout check (never exempt demo accounts in production)
+    const exemptDemoLockout = isDemo && process.env.NODE_ENV !== 'production';
+    const attempt = exemptDemoLockout ? null : loginAttempts.get(clientId);
+    if (!exemptDemoLockout && attempt && attempt.lockoutUntil > now) {
       const remainingSeconds = Math.ceil((attempt.lockoutUntil - now) / 1000);
       return NextResponse.json(
         {
@@ -70,8 +75,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Fast-path for Local Demo Sandbox Mode
-    if (process.env.LOCAL_DEMO_MODE === 'true') {
+    // Fast-path for Local Demo Sandbox Mode (strictly non-production)
+    if (process.env.LOCAL_DEMO_MODE === 'true' && process.env.NODE_ENV !== 'production') {
       const userPayload = {
         id: email || 'demo.admin@uptoware.com',
         name: 'Demo Administrator',
