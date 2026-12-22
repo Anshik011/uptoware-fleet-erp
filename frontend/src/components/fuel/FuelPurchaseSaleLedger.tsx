@@ -317,6 +317,14 @@ export function FuelPurchaseSaleLedger({
     setToDate('');
   };
 
+  const csvCell = (val: unknown): string => {
+    let s = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+
   const handleDownloadCsv = (type: 'purchase' | 'sale' | 'ledger' | 'vehicle' | 'vehicle-date' | 'vehicle-detail') => {
     let headers: string[] = [];
     let rows: string[] = [];
@@ -325,25 +333,25 @@ export function FuelPurchaseSaleLedger({
     if (type === 'purchase') {
       headers = ['Date', 'Supply Name', 'Vehicle Number', 'Quantity (L)', 'Rate (INR)', 'Amount (INR)', 'Status'];
       rows = filteredPurchases.map((l) => [
-        formatDate(l.fuelDate),
-        `"${(l.fuelStation || l.fuelSource || '').replace(/"/g, '""')}"`,
-        l.vehicle || '',
+        csvCell(formatDate(l.fuelDate)),
+        csvCell(l.fuelStation || l.fuelSource || ''),
+        csvCell(l.vehicle || ''),
         l.quantityLitres.toFixed(2),
         l.ratePerLitre.toFixed(2),
         (l.totalCost || (l.quantityLitres * l.ratePerLitre)).toFixed(2),
-        l.approvalStatus,
+        csvCell(l.approvalStatus),
       ].join(','));
       filename = `Fuel_Purchases_${toLocalDateString()}.csv`;
     } else if (type === 'sale') {
       headers = ['Date', 'Supply Name', 'Vehicle Number', 'Quantity (L)', 'Rate (INR)', 'Amount (INR)', 'Status'];
       rows = filteredSales.map((l) => [
-        formatDate(l.fuelDate),
-        `"${(l.fuelStation || l.fuelSource || '').replace(/"/g, '""')}"`,
-        l.vehicle || '',
+        csvCell(formatDate(l.fuelDate)),
+        csvCell(l.fuelStation || l.fuelSource || ''),
+        csvCell(l.vehicle || ''),
         l.quantityLitres.toFixed(2),
         l.ratePerLitre.toFixed(2),
         (l.totalCost || (l.quantityLitres * l.ratePerLitre)).toFixed(2),
-        l.approvalStatus,
+        csvCell(l.approvalStatus),
       ].join(','));
       filename = `Fuel_Sales_${toLocalDateString()}.csv`;
     } else if (type === 'ledger') {
@@ -353,20 +361,20 @@ export function FuelPurchaseSaleLedger({
         ...filteredSales.map((l) => ({ ...l, txnType: 'Sale' })),
       ].sort((a, b) => (b.fuelDate || '').localeCompare(a.fuelDate || ''));
       rows = allRows.map((l) => [
-        formatDate(l.fuelDate),
-        l.txnType,
-        `"${(l.fuelStation || l.fuelSource || '').replace(/"/g, '""')}"`,
-        l.vehicle || '',
+        csvCell(formatDate(l.fuelDate)),
+        csvCell(l.txnType),
+        csvCell(l.fuelStation || l.fuelSource || ''),
+        csvCell(l.vehicle || ''),
         l.quantityLitres.toFixed(2),
         l.ratePerLitre.toFixed(2),
         (l.totalCost || (l.quantityLitres * l.ratePerLitre)).toFixed(2),
-        l.approvalStatus,
+        csvCell(l.approvalStatus),
       ].join(','));
       filename = `Fuel_Purchase_Sale_Ledger_${toLocalDateString()}.csv`;
     } else if (type === 'vehicle') {
       headers = ['Vehicle', 'Purchase Qty (L)', 'Purchase Amount (INR)', 'Purchase Count', 'Sale Qty (L)', 'Sale Amount (INR)', 'Sale Count', 'Net Qty (L)', 'Net Amount (INR)'];
       rows = vehicleSummary.map((v) => [
-        formatVehicleDisplay(v.vehicle),
+        csvCell(formatVehicleDisplay(v.vehicle)),
         v.purchaseQty.toFixed(2),
         v.purchaseCost.toFixed(2),
         v.purchaseCount.toString(),
@@ -381,7 +389,7 @@ export function FuelPurchaseSaleLedger({
       const dateSummary = getVehicleDateSummary(selectedVehicle);
       headers = ['Date', 'Purchase Qty (L)', 'Purchase Amount (INR)', 'Purchase Count', 'Sale Qty (L)', 'Sale Amount (INR)', 'Sale Count', 'Net Qty (L)', 'Net Amount (INR)'];
       rows = dateSummary.map((d) => [
-        formatDate(d.date),
+        csvCell(formatDate(d.date)),
         d.purchaseQty.toFixed(2),
         d.purchaseCost.toFixed(2),
         d.purchaseCount.toString(),
@@ -396,28 +404,30 @@ export function FuelPurchaseSaleLedger({
       const transactions = getVehicleDateTransactions(selectedVehicle, detailViewDate);
       headers = ['Date', 'Type', 'Supply Name', 'Quantity (L)', 'Rate (INR)', 'Amount (INR)', 'Status', 'Remarks'];
       rows = transactions.map((l) => [
-        formatDate(l.fuelDate),
-        isFuelPurchase(l) ? 'Purchase' : 'Sale',
-        `"${(l.fuelStation || l.fuelSource || '').replace(/"/g, '""')}"`,
+        csvCell(formatDate(l.fuelDate)),
+        csvCell(isFuelPurchase(l) ? 'Purchase' : 'Sale'),
+        csvCell(l.fuelStation || l.fuelSource || ''),
         l.quantityLitres.toFixed(2),
         l.ratePerLitre.toFixed(2),
         (l.totalCost || (l.quantityLitres * l.ratePerLitre)).toFixed(2),
-        l.approvalStatus,
-        `"${(l.remarks || '').replace(/"/g, '""')}"`,
+        csvCell(l.approvalStatus),
+        csvCell(l.remarks || ''),
       ].join(','));
       filename = `Fuel_Vehicle_${selectedVehicle}_${detailViewDate}_Detail_${toLocalDateString()}.csv`;
     }
 
     if (rows.length === 0) return;
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvText = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (

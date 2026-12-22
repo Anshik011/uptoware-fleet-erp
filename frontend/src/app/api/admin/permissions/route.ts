@@ -5,6 +5,7 @@ import {
   getEffectivePermissionMatrix,
   savePermissionOverrides,
   resetPermissionOverrides,
+  validatePermissionMatrix,
   ALL_MANAGED_ROLES,
 } from '@/lib/auth';
 
@@ -89,7 +90,15 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    savePermissionOverrides(body.matrix);
+    let cleanMatrix;
+    try {
+      cleanMatrix = validatePermissionMatrix(body.matrix);
+    } catch (validationErr: unknown) {
+      const msg = validationErr instanceof Error ? validationErr.message : 'Invalid permissions matrix payload.';
+      return NextResponse.json({ success: false, error: msg }, { status: 400 });
+    }
+
+    savePermissionOverrides(cleanMatrix);
     const updated = getEffectivePermissionMatrix();
 
     return NextResponse.json({

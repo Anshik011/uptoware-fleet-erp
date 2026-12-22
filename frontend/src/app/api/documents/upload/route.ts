@@ -64,18 +64,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: `Unsupported file extension '${ext}'. Allowed types: PDF, JPG, JPEG, PNG.`,
+          error: `Unsupported file extension '${ext}'. Allowed types: PDF, JPG, JPEG, PNG, WEBP, MP4, WEBM, MOV, AVI.`,
         },
         { status: 400 }
       );
     }
 
-    // MIME type validation
-    if (fileType && !ALLOWED_MIME_TYPES.has(fileType.toLowerCase())) {
+    // MIME type validation (required and must match allowlist)
+    if (!fileType || !ALLOWED_MIME_TYPES.has(fileType.toLowerCase())) {
       return NextResponse.json(
         {
           success: false,
-          error: `Unsupported MIME type '${fileType}'. Allowed types: PDF, JPG, JPEG, PNG.`,
+          error: `Unsupported or missing MIME type '${fileType || 'empty'}'. Allowed types: PDF, JPG, JPEG, PNG, WEBP, MP4, WEBM, MOV, AVI.`,
         },
         { status: 400 }
       );

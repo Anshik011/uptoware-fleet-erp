@@ -319,7 +319,68 @@ const SPECIALIZED_DEFAULTS: Record<string, { view: string[]; manage: string[] }>
 };
 
 const RBAC_OVERRIDES_PATH = path.join(process.cwd(), '.rbac-overrides.json');
-let cachedOverrides: Record<string, { view: OperationalRole[]; manage?: OperationalRole[]; full: OperationalRole[] }> | null = null;
+const FORBIDDEN_MATRIX_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_ROLE_SET = new Set<string>(ALL_MANAGED_ROLES);
+let cachedOverrides: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> | null = null;
+let cachedOverridesMtimeMs = -1;
+
+function cloneMatrix(
+  src: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }>
+): Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> {
+  const out: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> = {};
+  for (const [mod, perms] of Object.entries(src)) {
+    if (FORBIDDEN_MATRIX_KEYS.has(mod) || !Object.prototype.hasOwnProperty.call(PERMISSION_MATRIX, mod)) {
+      continue;
+    }
+    out[mod] = {
+      view: [...perms.view],
+      manage: [...(perms.manage || [])],
+      full: [...perms.full],
+    };
+  }
+  return out;
+}
+
+export function validatePermissionMatrix(
+  raw: unknown
+): Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Permissions matrix must be a plain object.');
+  }
+  const clean: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> = {};
+  for (const [mod, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (FORBIDDEN_MATRIX_KEYS.has(mod) || !Object.prototype.hasOwnProperty.call(PERMISSION_MATRIX, mod)) {
+      throw new Error(`Invalid or unknown permission module '${mod}'.`);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`Invalid permission entry for module '${mod}'.`);
+    }
+    const entry = value as Record<string, unknown>;
+    const validateRoleList = (list: unknown, field: string): OperationalRole[] => {
+      if (list === undefined && field === 'manage') return [];
+      if (!Array.isArray(list)) {
+        throw new Error(`Module '${mod}' field '${field}' must be an array of roles.`);
+      }
+      const unique = new Set<OperationalRole>();
+      for (const r of list) {
+        if (typeof r !== 'string' || !VALID_ROLE_SET.has(r)) {
+          throw new Error(`Invalid role '${String(r)}' in module '${mod}.${field}'.`);
+        }
+        if (mod === 'admin' && (field === 'manage' || field === 'full') && r !== 'Administrator') {
+          throw new Error(`Cannot grant non-admin role '${r}' ${field} access to 'admin' module.`);
+        }
+        unique.add(r as OperationalRole);
+      }
+      return Array.from(unique);
+    };
+    clean[mod] = {
+      view: validateRoleList(entry.view, 'view'),
+      manage: validateRoleList(entry.manage, 'manage'),
+      full: validateRoleList(entry.full, 'full'),
+    };
+  }
+  return clean;
+}
 
 function buildDefaultMatrix(): Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> {
   const out: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }> = {};
@@ -349,33 +410,48 @@ export function getEffectivePermissionMatrix(): Record<
   { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }
 > {
   const base = buildDefaultMatrix();
-  if (!cachedOverrides) {
-    try {
-      if (fs.existsSync(RBAC_OVERRIDES_PATH)) {
-        cachedOverrides = JSON.parse(fs.readFileSync(RBAC_OVERRIDES_PATH, 'utf8'));
+  try {
+    if (fs.existsSync(RBAC_OVERRIDES_PATH)) {
+      const mtimeMs = fs.statSync(RBAC_OVERRIDES_PATH).mtimeMs;
+      if (!cachedOverrides || mtimeMs !== cachedOverridesMtimeMs) {
+        const parsed = JSON.parse(fs.readFileSync(RBAC_OVERRIDES_PATH, 'utf8'));
+        cachedOverrides = validatePermissionMatrix(parsed);
+        cachedOverridesMtimeMs = mtimeMs;
       }
-    } catch {
+    } else {
       cachedOverrides = null;
+      cachedOverridesMtimeMs = -1;
     }
+  } catch {
+    cachedOverrides = null;
+    cachedOverridesMtimeMs = -1;
   }
-  if (!cachedOverrides) return base;
+  if (!cachedOverrides) return cloneMatrix(base);
   for (const [mod, ov] of Object.entries(cachedOverrides)) {
-    if (ov && Array.isArray(ov.view) && Array.isArray(ov.full)) {
+    if (!FORBIDDEN_MATRIX_KEYS.has(mod) && Object.prototype.hasOwnProperty.call(PERMISSION_MATRIX, mod)) {
       base[mod] = {
-        view: ov.view,
-        manage: Array.isArray(ov.manage) ? ov.manage : [],
-        full: ov.full,
+        view: [...ov.view],
+        manage: [...ov.manage],
+        full: [...ov.full],
       };
     }
   }
-  return base;
+  return cloneMatrix(base);
 }
 
 export function savePermissionOverrides(
   matrix: Record<string, { view: OperationalRole[]; manage: OperationalRole[]; full: OperationalRole[] }>
 ): void {
-  fs.writeFileSync(RBAC_OVERRIDES_PATH, JSON.stringify(matrix, null, 2), 'utf8');
-  cachedOverrides = matrix;
+  const clean = validatePermissionMatrix(matrix);
+  const tmpPath = `${RBAC_OVERRIDES_PATH}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpPath, JSON.stringify(clean, null, 2), 'utf8');
+  fs.renameSync(tmpPath, RBAC_OVERRIDES_PATH);
+  cachedOverrides = clean;
+  try {
+    cachedOverridesMtimeMs = fs.statSync(RBAC_OVERRIDES_PATH).mtimeMs;
+  } catch {
+    cachedOverridesMtimeMs = -1;
+  }
 }
 
 export function resetPermissionOverrides(): void {
@@ -383,6 +459,7 @@ export function resetPermissionOverrides(): void {
     fs.unlinkSync(RBAC_OVERRIDES_PATH);
   }
   cachedOverrides = null;
+  cachedOverridesMtimeMs = -1;
 }
 
 /**
@@ -393,6 +470,30 @@ export function checkPermission(
   module: string,
   action: PermissionAction = 'view'
 ): boolean {
+  if (FORBIDDEN_MATRIX_KEYS.has(module) || !Object.prototype.hasOwnProperty.call(PERMISSION_MATRIX, module)) {
+    return false;
+  }
+
+  const isSpecializedRole =
+    user.role === 'Maintenance Stores User' ||
+    user.role === 'Site Supervisor User' ||
+    user.role === 'Reconcile Incharge User';
+
+  // Specialized restricted operational roles MUST be evaluated before generic Frappe role bypasses
+  if (isSpecializedRole) {
+    if (action === 'full') return false;
+    const matrix = getEffectivePermissionMatrix();
+    const modulePerms = matrix[module];
+    if (!modulePerms) return false;
+    if (action === 'manage') {
+      return (modulePerms.manage || []).includes(user.role);
+    }
+    return (
+      modulePerms.view.includes(user.role) ||
+      (modulePerms.manage || []).includes(user.role)
+    );
+  }
+
   // Administrator and System Manager have full access across all modules
   if (
     user.role === 'Administrator' ||
@@ -482,8 +583,12 @@ export async function getAuthenticatedUser(
   }
   const sid = rawSid || 'local-demo-session';
 
-  // Fast-path for local demo mode or high-availability demo session
-  if (sid.startsWith('demo-session-')) {
+  // Fast-path strictly for local demo mode only (never enabled in production)
+  if (
+    process.env.LOCAL_DEMO_MODE === 'true' &&
+    process.env.NODE_ENV !== 'production' &&
+    sid.startsWith('demo-session-')
+  ) {
     const rawRole = sid.replace('demo-session-', '').split('-')[0];
     const matchedAccount = Object.values(DEMO_ACCOUNTS).find(
       (acc) => acc.role.toLowerCase() === rawRole.toLowerCase()

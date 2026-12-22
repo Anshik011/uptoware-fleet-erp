@@ -135,29 +135,26 @@ export async function POST(request: NextRequest) {
       auth.user.roles.includes('Administrator');
 
     if (!isSuperAdmin) {
-      if (role === 'Accountant' && !['Operational Expense', 'Purchase Order', 'Vehicle Insurance Policy'].includes(doctype)) {
+      const ALLOWED_APPROVAL_DOCTYPES: Record<string, ApprovalDocType[]> = {
+        'Fleet Manager': [
+          'Mining Trip',
+          'Fuel Log',
+          'Vehicle Breakdown',
+          'Operational Expense',
+          'Purchase Order',
+          'Sales Invoice',
+          'Vehicle Insurance Policy',
+        ],
+        Accountant: ['Operational Expense', 'Purchase Order', 'Vehicle Insurance Policy'],
+        Dispatcher: ['Mining Trip'],
+        'Workshop Supervisor': ['Vehicle Breakdown'],
+      };
+      const allowedForRole = ALLOWED_APPROVAL_DOCTYPES[role] || [];
+      if (!allowedForRole.includes(doctype as ApprovalDocType)) {
         return NextResponse.json(
           {
             success: false,
-            error: `Accountant role is not authorized to approve ${doctype} records.`,
-          },
-          { status: 403 }
-        );
-      }
-      if (role === 'Dispatcher' && !['Mining Trip'].includes(doctype)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Dispatcher role is not authorized to approve ${doctype} records.`,
-          },
-          { status: 403 }
-        );
-      }
-      if (role === 'Workshop Supervisor' && !['Vehicle Breakdown'].includes(doctype)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Workshop Supervisor role is not authorized to approve ${doctype} records.`,
+            error: `${role} role is not authorized to approve ${doctype} records.`,
           },
           { status: 403 }
         );

@@ -41,6 +41,8 @@ export async function GET(request: NextRequest) {
     }
     if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
       filters.push(['custom_mine_site', '=', mineFilter.targetMine]);
+    } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      filters.push(['custom_mine_site', 'in', mineFilter.targetMines]);
     }
 
     const res = await frappeFetch<{ data: any[] }>(
@@ -156,18 +158,47 @@ export async function POST(request: NextRequest) {
       remarks,
     } = body;
 
-    if (!itemCode || !qty || Number(qty) <= 0 || rate == null || Number(rate) < 0) {
+    const numericQty = Number(qty);
+    const numericRate = Number(rate);
+    if (
+      !itemCode ||
+      typeof itemCode !== 'string' ||
+      !Number.isFinite(numericQty) ||
+      numericQty <= 0 ||
+      rate == null ||
+      !Number.isFinite(numericRate) ||
+      numericRate < 0
+    ) {
       return NextResponse.json(
-        { success: false, error: 'Item, positive quantity, and rate are required.' },
+        { success: false, error: 'Item, positive finite quantity, and non-negative finite rate are required.' },
         { status: 400 }
       );
     }
 
-    const numericQty = Number(qty);
-    const numericRate = Number(rate);
+    // Validate and resolve mineSite ownership
+    let resolvedMineSite: string | undefined;
+    try {
+      const mineFilter = validateAndResolveMineFilter(auth.user, mineSite);
+      if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+        resolvedMineSite = mineFilter.targetMine;
+      } else if (mineSite && typeof mineSite === 'string' && mineSite.trim() && mineSite !== 'ALL') {
+        resolvedMineSite = mineSite.trim();
+      }
+      if (mineFilter.filterType === 'list' && !resolvedMineSite) {
+        return NextResponse.json(
+          { success: false, error: 'Mine site is required when recording sales under multi-mine scope.' },
+          { status: 400 }
+        );
+      }
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: err.status });
+      }
+      throw err;
+    }
 
-    // Block sale if available stock is 0 or insufficient
-    const stockMap = await getItemStockLedgerMap(auth.sid, mineSite || undefined);
+    // Block sale if available stock is 0 or insufficient (strict: throw on Frappe fetch error)
+    const stockMap = await getItemStockLedgerMap(auth.sid, resolvedMineSite, { strict: true });
     const ledger = stockMap.get(itemCode) || { purchasedQty: 0, soldQty: 0, latestPurchaseRate: 0 };
     const availableQty = Math.max(0, ledger.purchasedQty - ledger.soldQty);
     if (availableQty <= 0) {
@@ -198,7 +229,7 @@ export async function POST(request: NextRequest) {
       posting_date: dateStr,
       due_date: dateStr,
       custom_vehicle: vehicle || null,
-      custom_mine_site: mineSite || null,
+      custom_mine_site: resolvedMineSite || null,
       remarks: remarks || `Parts sale for vehicle ${vehicle || 'General'}`,
       update_stock: 0,
       items: [
@@ -247,10 +278,16 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error: any) {
+    if (error instanceof MineAuthorizationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: error.status }
+      );
+    }
     console.error('API /sales POST error:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error recording parts sale.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }

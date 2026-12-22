@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSpareParts, createSparePart } from '@/lib/frappe';
-import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission, isAuthorizedForTestRecords } from '@/lib/auth';
+import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 import { CreateSparePartInput } from '@/types/fleet';
 
 export async function GET(request: NextRequest) {
@@ -25,15 +26,25 @@ export async function GET(request: NextRequest) {
     const itemGroup = searchParams.get('item_group') || undefined;
     const warehouse = searchParams.get('warehouse') || undefined;
     const status = searchParams.get('status') || undefined;
-    const mineSite = searchParams.get('mine_site') || searchParams.get('mineSite') || undefined;
-    const showTestRecords = searchParams.get('include_test') === 'true';
+    const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite') || undefined;
+    const showTestRecords = isAuthorizedForTestRecords(auth.user) && searchParams.get('include_test') === 'true';
+
+    let mineFilter;
+    try {
+      mineFilter = validateAndResolveMineFilter(auth.user, requestedMine);
+    } catch (err: any) {
+      if (err instanceof MineAuthorizationError) {
+        return NextResponse.json({ success: false, error: err.message }, { status: err.status });
+      }
+      throw err;
+    }
 
     const { items, metrics } = await getSpareParts(auth.sid, {
       search,
       itemGroup,
       warehouse,
       status,
-      mineSite,
+      mineSite: mineFilter.filterType === 'single' ? mineFilter.targetMine : undefined,
       showTestRecords,
     });
 

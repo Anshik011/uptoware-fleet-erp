@@ -41,11 +41,17 @@ export async function GET(request: NextRequest) {
       throw err;
     }
 
-    const targetMine = mineFilter.filterType === 'single' ? mineFilter.targetMine : undefined;
+    const applyMineFilter = (arr: any[], fieldName: string) => {
+      if (mineFilter.filterType === 'single' && mineFilter.targetMine) {
+        arr.push([fieldName, '=', mineFilter.targetMine]);
+      } else if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+        arr.push([fieldName, 'in', mineFilter.targetMines]);
+      }
+    };
 
-    // 1. Fetch Purchase Orders containing this item
-    const poFilters: any[] = [['custom_is_test_record', 'in', [0, null]]];
-    if (targetMine) poFilters.push(['custom_mine_site', '=', targetMine]);
+    // 1. Fetch Purchase Orders containing this item (exclude cancelled docstatus=2)
+    const poFilters: any[] = [['docstatus', '!=', 2], ['custom_is_test_record', 'in', [0, null]]];
+    applyMineFilter(poFilters, 'custom_mine_site');
 
     const poRes = await frappeFetch<{ data?: any[] }>(
       `/api/resource/Purchase%20Order?filters=${encodeURIComponent(
@@ -107,9 +113,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 2. Fetch Sales Invoices (Spare Parts Sales) containing this item
-    const siFilters: any[] = [['custom_is_test_record', 'in', [0, null]]];
-    if (targetMine) siFilters.push(['custom_mine_site', '=', targetMine]);
+    // 2. Fetch Sales Invoices (Spare Parts Sales) containing this item (exclude cancelled docstatus=2)
+    const siFilters: any[] = [['docstatus', '!=', 2], ['custom_is_test_record', 'in', [0, null]]];
+    applyMineFilter(siFilters, 'custom_mine_site');
 
     const siRes = await frappeFetch<{ data?: any[] }>(
       `/api/resource/Sales%20Invoice?filters=${encodeURIComponent(
@@ -173,9 +179,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // 3. Also include Stock Entry (Material Issue) containing this item
-    const seFilters: any[] = [['purpose', '=', 'Material Issue']];
-    if (targetMine) seFilters.push(['custom_mine_site', '=', targetMine]);
+    // 3. Also include Stock Entry (Material Issue) containing this item (exclude cancelled docstatus=2)
+    const seFilters: any[] = [['docstatus', '!=', 2], ['purpose', '=', 'Material Issue']];
+    applyMineFilter(seFilters, 'custom_mine_site');
 
     try {
       const seRes = await frappeFetch<{ data?: any[] }>(

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStockMovements, createStockEntry } from '@/lib/frappe';
-import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission, isAuthorizedForTestRecords } from '@/lib/auth';
 import { validateAndResolveMineFilter, assertMineAccess, MineAuthorizationError } from '@/lib/mineAuth';
 import { CreateStockEntryInput } from '@/types/fleet';
 
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
     const breakdown = searchParams.get('breakdown') || undefined;
     const warehouse = searchParams.get('warehouse') || undefined;
     const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
-    const showTestRecords = searchParams.get('include_test') === 'true';
+    const showTestRecords = isAuthorizedForTestRecords(auth.user) && searchParams.get('include_test') === 'true';
 
     let mineFilter;
     try {

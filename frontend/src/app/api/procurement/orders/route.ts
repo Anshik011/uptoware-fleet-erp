@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPurchaseOrders, createPurchaseOrder } from '@/lib/frappe';
-import { getAuthenticatedUser, checkPermission } from '@/lib/auth';
+import { getAuthenticatedUser, checkPermission, isAuthorizedForTestRecords } from '@/lib/auth';
 import { validateAndResolveMineFilter, MineAuthorizationError } from '@/lib/mineAuth';
 import { CreatePurchaseOrderInput } from '@/types/fleet';
 
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const supplier = searchParams.get('supplier') || undefined;
     const vehicle = searchParams.get('vehicle') || undefined;
     const requestedMine = searchParams.get('mine_site') || searchParams.get('mineSite');
-    const showTestRecords = searchParams.get('include_test') === 'true';
+    const showTestRecords = isAuthorizedForTestRecords(auth.user) && searchParams.get('include_test') === 'true';
 
     let mineFilter;
     try {
@@ -49,6 +49,10 @@ export async function GET(request: NextRequest) {
     });
 
     let filtered = orders;
+    if (mineFilter.filterType === 'list' && mineFilter.targetMines) {
+      const allowedSet = new Set(mineFilter.targetMines);
+      filtered = filtered.filter((o) => Boolean(o.mineSite && allowedSet.has(o.mineSite)));
+    }
     if (search) {
       const q = search.toLowerCase();
       filtered = filtered.filter(
@@ -120,6 +124,11 @@ export async function POST(request: NextRequest) {
 
     if (!body.mineSite && mineFilter.filterType === 'single') {
       body.mineSite = mineFilter.targetMine;
+    } else if (!body.mineSite && mineFilter.filterType === 'list') {
+      return NextResponse.json(
+        { success: false, error: 'Mine site is required when creating a Purchase Order under multi-mine scope.' },
+        { status: 400 }
+      );
     }
 
     const order = await createPurchaseOrder(auth.sid, body);

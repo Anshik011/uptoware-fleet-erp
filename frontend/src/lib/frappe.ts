@@ -4873,8 +4873,10 @@ export async function getExpenseOptions(sessionCookie: string): Promise<{
 
 export async function getItemStockLedgerMap(
   sessionCookie: string,
-  mineSite?: string
+  mineSite?: string,
+  options?: { strict?: boolean }
 ): Promise<Map<string, { purchasedQty: number; soldQty: number; latestPurchaseRate: number }>> {
+  const strict = Boolean(options?.strict);
   const map = new Map<string, { purchasedQty: number; soldQty: number; latestPurchaseRate: number }>();
   const ensure = (code: string) => {
     if (!map.has(code)) map.set(code, { purchasedQty: 0, soldQty: 0, latestPurchaseRate: 0 });
@@ -4888,7 +4890,7 @@ export async function getItemStockLedgerMap(
     const poRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
       `/api/resource/Purchase%20Order?filters=${encodeURIComponent(
         JSON.stringify(poFilters)
-      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500&order_by=transaction_date desc, creation desc`,
+      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=1000&order_by=transaction_date desc, creation desc`,
       { sessionCookie }
     );
     const poNames = (poRes.data || []).map((p) => p.name);
@@ -4899,7 +4901,7 @@ export async function getItemStockLedgerMap(
         parent: 'Purchase Order',
         fields: JSON.stringify(['parent', 'item_code', 'qty', 'rate']),
         filters: JSON.stringify([['parent', 'in', poNames]]),
-        limit_page_length: '2000',
+        limit_page_length: '5000',
       });
       const poItemsRes = await callFrappeApi<{ message?: any[] }>(
         `/api/method/frappe.client.get_list?${poItemParams.toString()}`,
@@ -4920,6 +4922,7 @@ export async function getItemStockLedgerMap(
     }
   } catch (e) {
     console.warn('getItemStockLedgerMap PO error:', e);
+    if (strict) throw new Error('Unable to verify approved Purchase Order stock ledger.');
   }
 
   // 2. Approved Sales Invoices deduct from stock
@@ -4929,7 +4932,7 @@ export async function getItemStockLedgerMap(
     const siRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
       `/api/resource/Sales%20Invoice?filters=${encodeURIComponent(
         JSON.stringify(siFilters)
-      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500`,
+      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=1000&order_by=posting_date desc, creation desc`,
       { sessionCookie }
     );
     const siNames = (siRes.data || []).map((s) => s.name);
@@ -4939,7 +4942,7 @@ export async function getItemStockLedgerMap(
         parent: 'Sales Invoice',
         fields: JSON.stringify(['parent', 'item_code', 'qty']),
         filters: JSON.stringify([['parent', 'in', siNames]]),
-        limit_page_length: '2000',
+        limit_page_length: '5000',
       });
       const siItemsRes = await callFrappeApi<{ message?: any[] }>(
         `/api/method/frappe.client.get_list?${siItemParams.toString()}`,
@@ -4953,26 +4956,31 @@ export async function getItemStockLedgerMap(
     }
   } catch (e) {
     console.warn('getItemStockLedgerMap SI error:', e);
+    if (strict) throw new Error('Unable to verify approved Sales Invoice stock ledger.');
   }
 
-  // 3. Submitted Material Issues (Scrap / Workshop Issues) deduct from stock
+  // 3. Submitted Stock Entries: Material Issue deducts, Material Receipt adds
   try {
-    const seFilters: any[] = [['docstatus', '=', 1], ['purpose', '=', 'Material Issue']];
+    const seFilters: any[] = [['docstatus', '=', 1], ['purpose', 'in', ['Material Issue', 'Material Receipt']]];
     if (mineSite && mineSite !== 'ALL') seFilters.push(['custom_mine_site', '=', mineSite]);
-    const seRes = await frappeFetch<{ data?: Array<{ name: string }> }>(
+    const seRes = await frappeFetch<{ data?: Array<{ name: string; purpose?: string }> }>(
       `/api/resource/Stock%20Entry?filters=${encodeURIComponent(
         JSON.stringify(seFilters)
-      )}&fields=${encodeURIComponent(JSON.stringify(['name']))}&limit_page_length=500`,
+      )}&fields=${encodeURIComponent(JSON.stringify(['name', 'purpose']))}&limit_page_length=1000&order_by=posting_date desc, creation desc`,
       { sessionCookie }
     );
-    const seNames = (seRes.data || []).map((s) => s.name);
+    const purposeByName = new Map<string, string>();
+    for (const s of seRes.data || []) {
+      purposeByName.set(s.name, s.purpose || 'Material Issue');
+    }
+    const seNames = Array.from(purposeByName.keys());
     if (seNames.length > 0) {
       const seItemParams = new URLSearchParams({
         doctype: 'Stock Entry Detail',
         parent: 'Stock Entry',
         fields: JSON.stringify(['parent', 'item_code', 'qty']),
         filters: JSON.stringify([['parent', 'in', seNames]]),
-        limit_page_length: '2000',
+        limit_page_length: '5000',
       });
       const seItemsRes = await callFrappeApi<{ message?: any[] }>(
         `/api/method/frappe.client.get_list?${seItemParams.toString()}`,
@@ -4981,11 +4989,17 @@ export async function getItemStockLedgerMap(
       );
       for (const it of seItemsRes.message || []) {
         if (!it.item_code) continue;
-        ensure(it.item_code).soldQty += Number(it.qty || 0);
+        const purpose = purposeByName.get(it.parent);
+        if (purpose === 'Material Receipt') {
+          ensure(it.item_code).purchasedQty += Number(it.qty || 0);
+        } else {
+          ensure(it.item_code).soldQty += Number(it.qty || 0);
+        }
       }
     }
   } catch (e) {
     console.warn('getItemStockLedgerMap SE error:', e);
+    if (strict) throw new Error('Unable to verify submitted Stock Entry ledger.');
   }
 
   return map;
