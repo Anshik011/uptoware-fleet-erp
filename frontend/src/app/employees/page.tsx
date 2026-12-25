@@ -53,7 +53,7 @@ function EmployeesContent() {
   const searchParams = useSearchParams();
   const isRosterOnlyUser = user?.role === 'Maintenance Stores User';
   const canManage = hasRole(['Fleet Manager', 'Administrator']);
-  const canManageAttendance = hasRole(['Fleet Manager', 'Administrator', 'Maintenance Stores User']);
+  const canManageAttendance = hasRole(['Fleet Manager', 'Administrator', 'Workshop Supervisor', 'Maintenance Stores User']);
 
   const tabParam = searchParams.get('tab') as ActiveTab | null;
   const statusParam = searchParams.get('status');
